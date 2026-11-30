@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fmtMonthDay, fmtTime, fmtWeekday, todayKey, toKey, weekDays } from '../dates.js';
-import { eventsOnDay } from '../google.js';
+import { dayOfSpan, eventsOnDay } from '../google.js';
 import { SLOTS, findMeal, setMeal } from '../meals.js';
 import { newId } from '../store.js';
 import { MealSlot, TodoItem } from './common.jsx';
@@ -72,9 +72,11 @@ export default function WeekView({ state, update, calendar, weather, weekStart }
             {events.length > 0 && (
               <ul className="events">
                 {events.map((ev) => {
+                  const span = dayOfSpan(ev, day);
+                  const when = span && span.n > 1 ? `Day ${span.n} of ${span.of}` : ev.allDay ? 'All day' : fmtTime(ev.start);
                   const content = (
                     <>
-                      <span className="event-time">{ev.allDay ? 'All day' : fmtTime(ev.start)}{ev.hubId && ` · ${ev.calendar}`}{ev.repeats && ' 🔁'}</span>
+                      <span className="event-time">{when}{span?.n === 1 && ` · ${span.of} days`}{ev.hubId && ` · ${ev.calendar}`}{ev.repeats && ' 🔁'}</span>
                       <span className="event-title">{ev.title}</span>
                     </>
                   );
