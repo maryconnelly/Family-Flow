@@ -19,6 +19,26 @@ export function txnParts(t) {
   return parts;
 }
 
+// The transactions (or split lines) that make up a spending category's activity in a month, newest first.
+// Mirrors computeBudget: transfers, income and a card's starting debt aren't category spending.
+export function activityTransactions(state, categoryId, month) {
+  const catIds = new Set(state.budgetCategories.map((c) => c.id));
+  const out = [];
+  for (const t of state.budgetTransactions) {
+    if (t.transferAccountId || monthOf(t.date) !== month) continue;
+    const parts = t.splits?.length
+      ? [...t.splits.map((x) => ({ categoryId: x.categoryId, amount: x.amount, memo: x.memo || t.memo, split: true })),
+        ...(splitRemainder(t) ? [{ categoryId: UNCAT, amount: splitRemainder(t), memo: t.memo, split: true }] : [])]
+      : [{ categoryId: t.categoryId, amount: t.amount, memo: t.memo }];
+    for (const part of parts) {
+      if (part.categoryId === RTA || part.categoryId === paymentId(t.accountId)) continue;
+      if ((catIds.has(part.categoryId) ? part.categoryId : UNCAT) !== categoryId) continue;
+      out.push({ id: t.id, date: t.date, payee: t.payee, accountId: t.accountId, pending: t.pending, createdAt: t.createdAt, ...part });
+    }
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+}
+
 export const splitRemainder = (t) => t.amount - (t.splits || []).reduce((sum, s) => sum + s.amount, 0);
 
 export const monthOf = (dateKey) => dateKey.slice(0, 7);
