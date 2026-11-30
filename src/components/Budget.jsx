@@ -240,10 +240,10 @@ function Inspector({ state, update, budget, month, cat, onClose }) {
   }
 
   const quick = [
-    cat.target?.amount && row.underfunded > 0 && ['Underfunded', row.assigned + row.underfunded],
+    cat.target?.amount && row.underfunded > 0 && ['Underfunded', row.assigned + row.underfunded, row.underfunded],
     ['Assigned last month', last.assigned],
     ['Spent last month', Math.max(0, -last.activity)],
-    row.available < 0 && ['Cover overspending', row.assigned - row.available],
+    row.available < 0 && ['Cover overspending', row.assigned - row.available, -row.available],
     ['Reset assigned', 0],
   ].filter(Boolean);
 
@@ -351,10 +351,11 @@ function Inspector({ state, update, budget, month, cat, onClose }) {
       <div className="inspector-section">
         <h3>Quick assign</h3>
         <div className="quick-assign">
-          {quick.map(([label, value]) => (
-            <button key={label} className="btn" onClick={() => assign(value)} disabled={value === row.assigned}>
+          {quick.map(([label, value, added]) => (
+            <button key={label} className="btn" onClick={() => assign(value)} disabled={value === row.assigned}
+              title={added ? `Adds ${money(added)}, making this month's assigned ${money(value)}` : `Sets this month's assigned to ${money(value)}`}>
               <span>{label}</span>
-              <strong>{money(value)}</strong>
+              <strong>{added ? `+${money(added)}` : money(value)}</strong>
             </button>
           ))}
         </div>
@@ -446,7 +447,7 @@ function CardInspector({ update, budget, month, card, onClose }) {
   const uncovered = Math.max(0, row.owed - row.available);
   const assign = (amount) => update('budgetAssigned', (a) => setAssigned(a, id, month, amount));
   const quick = [
-    uncovered > 0 && ['Cover the whole balance', row.assigned + uncovered],
+    uncovered > 0 && ['Cover the whole balance', row.assigned + uncovered, uncovered],
     ['Assigned last month', budget.lastMonth(id).assigned],
     ['Reset assigned', 0],
   ].filter(Boolean);
@@ -479,10 +480,11 @@ function CardInspector({ update, budget, month, card, onClose }) {
       <div className="inspector-section">
         <h3>Quick assign</h3>
         <div className="quick-assign">
-          {quick.map(([label, value]) => (
-            <button key={label} className="btn" onClick={() => assign(value)} disabled={value === row.assigned}>
+          {quick.map(([label, value, added]) => (
+            <button key={label} className="btn" onClick={() => assign(value)} disabled={value === row.assigned}
+              title={added ? `Adds ${money(added)}, making this month's assigned ${money(value)}` : `Sets this month's assigned to ${money(value)}`}>
               <span>{label}</span>
-              <strong>{money(value)}</strong>
+              <strong>{added ? `+${money(added)}` : money(value)}</strong>
             </button>
           ))}
         </div>
@@ -1325,7 +1327,7 @@ function AddTransaction({ state, update, view, payees }) {
 
   return (
     <form className="add-txn" onSubmit={submit}>
-      <DatePicker date={date} onDate={setDate} repeat={repeat} nextDate={repeat && nextOccurrence({ frequency: repeat, startDate: date }, date)} onRepeat={setRepeat} />
+      <DatePicker date={date} onDate={setDate} repeat={repeat} nextDate={repeat && nextOccurrence({ frequency: repeat, startDate: date }, date)} onRepeat={(f) => { setRepeat(f); if (f === 'monthlyLast') setDate(lastDayOf(date.slice(0, 7))); }} />
       {!view && (
         <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Account">
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -1534,10 +1536,14 @@ function Accounts({ state, update, balances }) {
 
   const q = search.trim().toLowerCase();
   const catName = Object.fromEntries(state.budgetCategories.map((c) => [c.id, c.name]));
+  // A search like "68", "$68.40" or "1,200" also matches amounts (outflow or inflow, including split lines) that start with it.
+  const qAmount = /^[-+]?\$?[\d,]*\.?\d*$/.test(q) && /\d/.test(q) ? q.replace(/[-+$,]/g, '') : null;
+  const amountMatch = (t) => qAmount !== null && [t.amount, ...(t.splits || []).map((x) => x.amount)]
+    .some((c) => (Math.abs(c) / 100).toFixed(2).startsWith(qAmount));
   const searchText = (t) => [t.payee, t.memo, catName[t.categoryId], ...(t.splits || []).flatMap((s) => [catName[s.categoryId], s.memo])];
   const shown = txns
     .filter((t) => !view || t.accountId === view || t.transferAccountId === view)
-    .filter((t) => !q || searchText(t).some((s) => s?.toLowerCase().includes(q)))
+    .filter((t) => !q || searchText(t).some((s) => s?.toLowerCase().includes(q)) || amountMatch(t))
     .filter((t) => !onlyFlagged || t.flagged || dupOf.has(t.id))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   // Every payee used before, most recent first (one spelling per name, the latest).
@@ -1617,7 +1623,7 @@ function Accounts({ state, update, balances }) {
                     title="Show only flagged transactions and possible duplicates">⚑ Flagged & duplicates ({n})</button>
                 );
               })()}
-              <input className="search txn-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" aria-label="Search transactions" />
+              <input className="search txn-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search payee, category, $…" aria-label="Search transactions" />
             </div>
 
             {account && (

@@ -379,6 +379,7 @@ export const REPEAT_OPTIONS = [
   ['weekly', 'Every week'],
   ['biweekly', 'Every 2 weeks'],
   ['monthly', 'Every month'],
+  ['monthlyLast', 'Last day of every month'],
   ['yearly', 'Every year'],
 ];
 
@@ -391,6 +392,10 @@ export function nextOccurrence(rec, date) {
       return toKey(addDays(fromKey(date), 7));
     case 'biweekly':
       return toKey(addDays(fromKey(date), 14));
+    case 'monthlyLast': {
+      const end = lastDayOf(date.slice(0, 7));
+      return end > date ? end : dateKey(m === 12 ? y + 1 : y, (m % 12) + 1, 31);
+    }
     case 'yearly':
       return dateKey(y + 1, startMonth, startDay);
     default:
