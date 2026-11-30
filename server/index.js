@@ -12,7 +12,7 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT) || 3001;
 
 // Each key is a top-level array the client reads and replaces as a whole.
-const KEYS = ['lists', 'todos', 'recipes', 'meals', 'groceries', 'kids', 'chores', 'choreChecks', 'giftPeople', 'gifts',
+const KEYS = ['lists', 'todos', 'recipes', 'meals', 'groceries', 'kids', 'chores', 'choreChecks', 'giftPeople', 'gifts', 'giftOccasions',
   'budgetAccounts', 'budgetGroups', 'budgetCategories', 'budgetAssigned', 'budgetTransactions', 'budgetPaychecks', 'budgetRecurring', 'events'];
 
 // Starter categories for the budget; rename or delete them in the app.
@@ -39,6 +39,7 @@ function defaultState() {
     choreChecks: [],
     giftPeople: [],
     gifts: [],
+    giftOccasions: [], // holidays added as Gifts tabs before any gift uses them
     budgetAccounts: [],
     budgetGroups: Object.keys(STARTER_BUDGET).map((name, i) => ({ id: `group${i + 1}`, name })),
     budgetCategories: Object.values(STARTER_BUDGET).flatMap((names, i) =>
