@@ -14,6 +14,7 @@ const UNITS = [
 ];
 const ORDINALS = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', [-1]: 'last' };
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const daysFrom = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 86400000);
 
 // The "Custom" repeat choices, like Google Calendar's custom recurrence plus every N weekdays.
 function CustomRepeat({ rule, onChange, date }) {
@@ -87,12 +88,15 @@ export default function EventDialog({ date, initial, template, onSave, onDelete,
   const [day, setDay] = useState(date);
   const [title, setTitle] = useState(from?.title ?? '');
   const [time, setTime] = useState(from?.time ?? '');
+  const [days, setDays] = useState(Math.max(1, from?.days || 1)); // how long it lasts; the end moves with the start
   const [person, setPerson] = useState(from?.person ?? lastPerson);
   const [repeat, setRepeat] = useState(from?.repeat ?? null);
   const [custom, setCustom] = useState(() => presetId(from?.repeat, initial?.date ?? date) === 'custom');
   const [scope, setScope] = useState('this');
   const repeating = Boolean(initial?.repeat);
   const ruleDate = initial?.date && scope === 'all' ? initial.date : day; // what weekday/date the repeat choices are worded for
+  const startKey = initial ? date : day;
+  const endKey = toKey(addDays(fromKey(startKey), days - 1));
   const choice = custom ? 'custom' : presetId(repeat, ruleDate);
   const showRepeat = !(repeating && scope === 'this'); // changing just one occurrence can't change how it repeats
 
@@ -113,7 +117,7 @@ export default function EventDialog({ date, initial, template, onSave, onDelete,
     e.preventDefault();
     if (!title.trim() || !day) return;
     lastPerson = person;
-    onSave({ title: title.trim(), time, person, repeat: showRepeat ? repeat : initial.repeat, ...(!initial && { date: day }) }, scope);
+    onSave({ title: title.trim(), time, days, person, repeat: showRepeat ? repeat : initial.repeat, ...(!initial && { date: day }) }, scope);
   }
 
   return (
@@ -125,9 +129,15 @@ export default function EventDialog({ date, initial, template, onSave, onDelete,
           {initial ? (
             <strong>{fromKey(date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</strong>
           ) : (
-            <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Date" required />
+            <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Start date" required />
           )}
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time" />
+          <span className="muted">to</span>
+          <input type="date" value={endKey} min={startKey} aria-label="End date"
+            onChange={(e) => e.target.value && setDays(Math.max(1, daysFrom(startKey, e.target.value) + 1))} />
+          {days > 1 && <span className="muted">{days} days</span>}
+        </div>
+        <div className="row">
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label={days > 1 ? 'Start time' : 'Time'} />
           {time ? <button type="button" className="link-btn" onClick={() => setTime('')}>Make it all day</button> : <span className="muted">All day</span>}
         </div>
         <div className="person-picker" role="radiogroup" aria-label="Who it's for">
@@ -167,7 +177,7 @@ export default function EventDialog({ date, initial, template, onSave, onDelete,
           <button className="btn" type="button" onClick={onClose}>Cancel</button>
           {onDuplicate && (
             <button className="btn" type="button" title="Make a copy of this event"
-              onClick={() => onDuplicate({ title: title.trim() || initial.title, time, person, repeat: showRepeat ? repeat : initial.repeat })}>
+              onClick={() => onDuplicate({ title: title.trim() || initial.title, time, days, person, repeat: showRepeat ? repeat : initial.repeat })}>
               Duplicate
             </button>
           )}

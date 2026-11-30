@@ -1,5 +1,5 @@
 import { fmtTime, monthGrid, todayKey, toKey } from '../dates.js';
-import { eventsOnDay } from '../google.js';
+import { dayOfSpan, eventsOnDay } from '../google.js';
 import { SLOTS, findMeal, mealLabel } from '../meals.js';
 import { DayWeather } from './Weather.jsx';
 
@@ -36,12 +36,16 @@ export default function MonthView({ state, calendar, weather, monthStart, onOpen
                 <span className="month-date">{day.getDate()}</span>
                 <DayWeather forecast={weather.days[key]} compact />
               </span>
-              {events.slice(0, MAX_EVENTS).map((ev) => (
-                <span key={ev.id} className="month-event" style={{ '--cal': ev.color, '--cal-text': ev.textColor }}>
-                  {!ev.allDay && <span className="event-time">{fmtTime(ev.start)} </span>}
-                  {ev.title}
-                </span>
-              ))}
+              {events.slice(0, MAX_EVENTS).map((ev) => {
+                const continued = (dayOfSpan(ev, day)?.n ?? 1) > 1; // a later day of a multi-day event
+                return (
+                  <span key={ev.id} className={`month-event${continued ? ' continued' : ''}`} style={{ '--cal': ev.color, '--cal-text': ev.textColor }}>
+                    {!ev.allDay && !continued && <span className="event-time">{fmtTime(ev.start)} </span>}
+                    {continued && <span className="event-time">↳ </span>}
+                    {ev.title}
+                  </span>
+                );
+              })}
               {events.length > MAX_EVENTS && <span className="month-more">+{events.length - MAX_EVENTS} more</span>}
               {dayMeals.length > 0 && <span className="month-meals">🍽 {dayMeals.join(' · ')}</span>}
               {openTodos > 0 && <span className="month-todos">☐ {openTodos} to-do{openTodos > 1 ? 's' : ''}</span>}

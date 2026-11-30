@@ -134,6 +134,14 @@ export async function fetchEvents(token, start, end) {
 }
 
 // Events overlapping the given local day, all-day first then by start time.
+// For an event that runs across several days: which of them `day` is, e.g. { n: 2, of: 3 }. Null for a one-day event.
+export function dayOfSpan(ev, day) {
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const count = (a, b) => Math.round((midnight(b) - midnight(a)) / 86400000);
+  const of = count(ev.start, new Date(ev.end - 1)) + 1; // the end is exclusive
+  return of > 1 ? { n: count(ev.start, day) + 1, of } : null;
+}
+
 export function eventsOnDay(events, day) {
   const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
   const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
