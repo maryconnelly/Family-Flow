@@ -56,7 +56,7 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-
 .app-header h1 { font-size: 1.4rem; margin: 0; letter-spacing: -0.01em; }
 .brand { display: flex; align-items: center; gap: 14px; }
 .undo-redo { display: flex; gap: 4px; }
-.undo-redo .icon-btn { width: 32px; height: 30px; font-size: 1.15rem; color: var(--text); background: var(--surface); }
+.undo-redo .icon-btn { width: 32px; height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--text); background: var(--surface); }
 .undo-redo .icon-btn:disabled { opacity: 0.35; cursor: default; background: none; }
 .tabs { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 999px; }
 .tabs a { padding: 6px 16px; border-radius: 999px; text-decoration: none; color: var(--muted); font-weight: 500; display: flex; gap: 6px; align-items: center; }
@@ -320,16 +320,39 @@ input.chore-check:disabled { cursor: not-allowed; opacity: 0.35; }
 .gift-details { flex-basis: 100%; display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; background: var(--surface-2); border-radius: 8px; padding: 10px; }
 .gift-details label { display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem; color: var(--muted); flex: 1; min-width: 160px; }
 .gift-details label.wide { flex-basis: 100%; }
+.gift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.gift-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.gift-card-head { display: flex; align-items: center; gap: 8px; }
+.gift-card-head .title-input { flex: 1; min-width: 0; }
+.gift-card .gift-budget { font-size: 0.82rem; gap: 8px; }
+.gift-card .gift-add input:first-child { flex: 1; min-width: 0; }
+.gift-card .gift-add .qty { width: 64px; }
+.gift-card .empty.small { margin: 0; padding: 8px 0; font-size: 0.85rem; }
+.gift-card .gift-item { gap: 6px; }
+.gift-card .gift-item:last-child { border-bottom: none; }
+.gift-card .gift-status { font-size: 0.75rem; padding: 2px 6px; }
+.gift-card .gift-price input { width: 52px; }
+.add-person { border-style: dashed; justify-content: center; min-height: 120px; }
+.add-person input { width: 100%; }
+.occasion-tab { display: flex; align-items: center; gap: 2px; }
+.occasion-tab > button:first-child { flex: 1; }
+.occasion-tab .remove-tab { opacity: 0; width: auto; flex: none; padding: 4px 8px; }
+.occasion-tab:hover .remove-tab, .occasion-tab .remove-tab:focus-visible { opacity: 1; }
 
 /* Budget */
 .rta-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rta-main, .rta-side { display: contents; } /* on narrow screens the buttons just wrap together */
 .rta { display: flex; flex-direction: column; align-items: center; padding: 6px 20px; border-radius: var(--radius); line-height: 1.2; }
 .rta strong { font-size: 1.35rem; }
 .rta span { font-size: 0.78rem; font-weight: 600; }
 .rta.pos { background: var(--accent); color: var(--surface); }
 .rta.zero { background: var(--surface-2); color: var(--muted); }
 .rta.neg { background: var(--danger); color: var(--surface); }
-.overspent-alert { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); font-weight: 600; }
+.overspent-alert { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); font-weight: 600; display: inline-flex; flex-direction: column; align-items: center; line-height: 1.2; }
+/* Laid out like the Ready to Assign box beside it: amount on top, label below. */
+.overspent-alert { padding-block: 5px; } /* 1px less than other buttons so its border keeps it the same height as Ready to Assign */
+.overspent-alert strong { font-size: 1.35rem; }
+.overspent-alert span { font-size: 0.78rem; }
 .overspent-alert:hover { background: color-mix(in srgb, var(--danger) 20%, var(--surface)); }
 .overspent-alert.on { background: var(--danger); color: var(--surface); }
 .budget-table .filter-row td { text-align: left; white-space: normal; padding: 6px 0; }
@@ -444,6 +467,17 @@ input.amount.boxed { border-color: var(--border); background: var(--surface); }
 .clear-btn:hover { border-color: var(--border); }
 .clear-btn.is-pending { background: var(--warn-soft); color: var(--warn); font-style: normal; }
 .pending-note { font-size: 0.8rem; }
+.reconcile { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 0.9rem; }
+.reconcile-label { font-weight: 600; color: var(--muted); }
+.reconcile input[inputmode='decimal'] { width: 180px; }
+.reconcile .hint { margin: 0; }
+.reconcile.active { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; border: 1px solid var(--warn); background: var(--warn-soft); border-radius: 8px; }
+.reconcile.active.balanced { border-color: var(--accent); background: var(--surface-2); }
+.reconcile-figures { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; font-variant-numeric: tabular-nums; }
+.reconcile-figures input.amount { width: 110px; font-weight: 700; }
+.reconcile-figures .ok { color: var(--accent); }
+.reconcile-actions { display: flex; gap: 10px; align-items: center; }
+.clear-btn.is-reconciled { font-size: 0.8rem; }
 .add-txn .hint { flex-basis: 100%; margin: 0; }
 .recurring { margin: 8px 0; font-size: 0.9rem; }
 .recurring summary { cursor: pointer; color: var(--muted); font-weight: 600; }
@@ -488,6 +522,11 @@ input.amount.boxed { border-color: var(--border); background: var(--surface); }
 /* The Plan's side panel follows you down the page, just below the sticky toolbar, scrolling on its own if it's taller than the window. */
 @media (min-width: 861px) {
   .budget .split.wide-main > .panel.side { position: sticky; top: calc(var(--toolbar-h, 64px) + 8px); max-height: calc(100vh - var(--toolbar-h, 64px) - 24px); overflow-y: auto; }
+  /* This row uses the same columns as the main budget box and side panel below it. */
+  .budget > .toolbar .rta-wrap { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
+  .budget > .toolbar .rta-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .budget > .toolbar .rta-side { display: flex; align-items: center; justify-content: flex-end; }
+  .budget > .toolbar .add-category-btn { margin-right: auto; }
 }
 /* Category settings: locked until Edit, then Save or Cancel. */
 .btn.small { padding: 4px 10px; font-size: 0.8rem; }
@@ -577,3 +616,28 @@ tbody.group-drop-after > tr:last-child > * { box-shadow: inset 0 -3px 0 var(--ac
 .calc-keys .save { grid-column: span 2; background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .calc-keys .save:disabled { opacity: 0.5; cursor: default; }
 .calc-was { margin-top: 6px; font-size: 0.75rem; color: var(--muted); }
+/* Reordering gift cards */
+.gift-card .drag-handle.card-handle { position: static; transform: none; font-size: 1rem; letter-spacing: 0; padding: 4px 2px; margin-left: -4px; }
+.gift-card:hover .card-handle { opacity: 0.9; }
+.gift-card.dragging { opacity: 0.4; }
+.gift-card.drop-before { box-shadow: -4px 0 0 var(--accent); }
+.gift-card.drop-after { box-shadow: 4px 0 0 var(--accent); }
+/* Shopping links on gifts */
+.shop-link { background: var(--accent-soft); color: var(--accent); padding: 0 8px; border-radius: 999px; text-decoration: none; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.shop-link:hover { text-decoration: underline; }
+.gift-links { flex-basis: 100%; border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.gift-links legend { font-size: 0.8rem; color: var(--muted); padding: 0; margin-bottom: 3px; }
+.gift-link-row { display: flex; gap: 4px; width: 100%; }
+.gift-link-row input { flex: 1; min-width: 0; }
+
+.register td.flag-cell { white-space: nowrap; width: 1%; }
+.flag-btn, .dup-btn { background: none; border: none; cursor: pointer; padding: 2px 3px; font-size: 0.95rem; line-height: 1; font-style: normal; }
+.flag-btn { color: var(--border); }
+.register tr:hover .flag-btn { color: var(--muted); }
+.flag-btn.on, .register tr:hover .flag-btn.on { color: var(--danger); }
+.dup-btn { color: var(--warn); }
+.register tr.dup td { background: var(--warn-soft); }
+.flag-filter { font-size: 0.85rem; }
+.flag-filter.on { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.register th.flag-cell .flag-btn { color: var(--muted); }
+.register th.flag-cell .flag-btn.on { color: var(--danger); }
