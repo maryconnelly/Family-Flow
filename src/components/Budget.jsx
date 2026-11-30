@@ -5,7 +5,7 @@ import { AmountInput, CalculatorButton, MonthNav } from './common.jsx';
 import {
   DAY_OPTIONS, ordinal, RTA, SPLIT, UNCAT, accountBalances, splitRemainder, computeBudget, fmtDue, isPastDue, lastDayOf, money, monthOf, parseDay, parseMoney,
   setAssigned, shiftMonth, targetDueDate, targetProgress, TARGET_TYPES, isSavingsTarget, targetOccurrences, isPaymentId, paymentId,
-  REPEAT_OPTIONS, enterDueRecurring, firstOccurrenceFrom, nextOccurrence,
+  REPEAT_OPTIONS, activityTransactions, enterDueRecurring, firstOccurrenceFrom, nextOccurrence,
 } from '../budget.js';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -25,6 +25,71 @@ function byFundDate(cats, month) {
     const db = due.get(b.id);
     return da && db ? da.localeCompare(db) : da ? -1 : db ? 1 : 0;
   });
+}
+
+// The Activity amount on the Plan: click it for the month's transactions that add up to it.
+function ActivityButton({ state, categoryId, month, amount, name }) {
+  const [pos, setPos] = useState(null); // null = closed
+  const button = useRef(null);
+  const pop = useRef(null);
+
+  useEffect(() => {
+    if (!pos) return;
+    const close = (e) => {
+      if (e.type === 'keydown' ? e.key === 'Escape' : !pop.current?.contains(e.target) && !button.current?.contains(e.target)) setPos(null);
+    };
+    const closeOnScroll = (e) => !pop.current?.contains(e.target) && setPos(null);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    window.addEventListener('scroll', closeOnScroll, true);
+    window.addEventListener('resize', closeOnScroll);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+      window.removeEventListener('scroll', closeOnScroll, true);
+      window.removeEventListener('resize', closeOnScroll);
+    };
+  }, [pos]);
+
+  function toggle() {
+    if (pos) return setPos(null);
+    const r = button.current.getBoundingClientRect();
+    const width = Math.min(420, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
+    const below = window.innerHeight - r.bottom - 12;
+    setPos(below >= 220 || below >= r.top ? { left, width, top: r.bottom + 4, maxHeight: below } : { left, width, bottom: window.innerHeight - r.top + 4, maxHeight: r.top - 12 });
+  }
+
+  const items = pos ? activityTransactions(state, categoryId, month) : [];
+  const accountName = (id) => state.budgetAccounts.find((a) => a.id === id)?.name ?? '';
+  return (
+    <>
+      <button ref={button} type="button" className={`activity-btn ${pos ? 'open' : ''}`} onClick={toggle} aria-haspopup="dialog" aria-expanded={Boolean(pos)}
+        title="Show the transactions in this amount">{money(amount)}</button>
+      {pos && (
+        <div ref={pop} className="activity-pop" role="dialog" aria-label={`${name} activity`} style={pos} onClick={(e) => e.stopPropagation()}>
+          <div className="activity-pop-head"><strong>{name}</strong><span className="muted">{fmtMonthYear(fromKey(`${month}-01`))}</span></div>
+          {items.length === 0 ? (
+            <p className="hint">No transactions this month.</p>
+          ) : (
+            <ul>
+              {items.map((t, i) => (
+                <li key={`${t.id}-${i}`} className={t.pending ? 'pending' : ''}>
+                  <span className="muted date">{fromKey(t.date).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}</span>
+                  <span className="grow">
+                    {t.payee || 'No payee'}
+                    <span className="muted small"> · {accountName(t.accountId)}{t.split ? ' · split' : ''}{t.pending ? ' · pending' : ''}{t.memo ? ` · ${t.memo}` : ''}</span>
+                  </span>
+                  <span className={t.amount > 0 ? 'inflow' : ''}>{money(t.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="activity-pop-foot"><span>{items.length} transaction{items.length === 1 ? '' : 's'}</span><strong>{money(amount)}</strong></div>
+        </div>
+      )}
+    </>
+  );
 }
 
 function availableClass(cat, row) {
@@ -240,10 +305,10 @@ function Inspector({ state, update, budget, month, cat, onClose }) {
   }
 
   const quick = [
-    cat.target?.amount && row.underfunded > 0 && ['Underfunded', row.assigned + row.underfunded],
+    cat.target?.amount && row.underfunded > 0 && ['Underfunded', row.assigned + row.underfunded, row.underfunded],
     ['Assigned last month', last.assigned],
     ['Spent last month', Math.max(0, -last.activity)],
-    row.available < 0 && ['Cover overspending', row.assigned - row.available],
+    row.available < 0 && ['Cover overspending', row.assigned - row.available, -row.available],
     ['Reset assigned', 0],
   ].filter(Boolean);
 
@@ -351,10 +416,11 @@ function Inspector({ state, update, budget, month, cat, onClose }) {
       <div className="inspector-section">
         <h3>Quick assign</h3>
         <div className="quick-assign">
-          {quick.map(([label, value]) => (
-            <button key={label} className="btn" onClick={() => assign(value)} disabled={value === row.assigned}>
+          {quick.map(([label, value, added]) => (
+            <button key={label} className="btn" onClick={() => assign(value)} disabled={value === row.assigned}
+              title={added ? `Adds ${money(added)}, making this month's assigned ${money(value)}` : `Sets this month's assigned to ${money(value)}`}>
               <span>{label}</span>
-              <strong>{money(value)}</strong>
+              <strong>{added ? `+${money(added)}` : money(value)}</strong>
             </button>
           ))}
         </div>
@@ -446,7 +512,7 @@ function CardInspector({ update, budget, month, card, onClose }) {
   const uncovered = Math.max(0, row.owed - row.available);
   const assign = (amount) => update('budgetAssigned', (a) => setAssigned(a, id, month, amount));
   const quick = [
-    uncovered > 0 && ['Cover the whole balance', row.assigned + uncovered],
+    uncovered > 0 && ['Cover the whole balance', row.assigned + uncovered, uncovered],
     ['Assigned last month', budget.lastMonth(id).assigned],
     ['Reset assigned', 0],
   ].filter(Boolean);
@@ -479,10 +545,11 @@ function CardInspector({ update, budget, month, card, onClose }) {
       <div className="inspector-section">
         <h3>Quick assign</h3>
         <div className="quick-assign">
-          {quick.map(([label, value]) => (
-            <button key={label} className="btn" onClick={() => assign(value)} disabled={value === row.assigned}>
+          {quick.map(([label, value, added]) => (
+            <button key={label} className="btn" onClick={() => assign(value)} disabled={value === row.assigned}
+              title={added ? `Adds ${money(added)}, making this month's assigned ${money(value)}` : `Sets this month's assigned to ${money(value)}`}>
               <span>{label}</span>
-              <strong>{money(value)}</strong>
+              <strong>{added ? `+${money(added)}` : money(value)}</strong>
             </button>
           ))}
         </div>
@@ -825,7 +892,7 @@ function Plan({ state, update, month, budget, balances, goToAccounts, creating, 
                             <AmountInput cents={row.assigned} math onCommit={(v) => assign(c.id, v)} aria-label={`Assigned to ${c.name}`} />
                           </div>
                         </td>
-                        <td className="activity">{money(row.activity)}</td>
+                        <td className="activity"><ActivityButton state={state} categoryId={c.id} month={month} amount={row.activity} name={c.name} /></td>
                         <td><span className={`avail-pill ${availableClass(c, row)}`}>{money(row.available)}</span></td>
                       </tr>
                     );
@@ -838,7 +905,7 @@ function Plan({ state, update, month, budget, balances, goToAccounts, creating, 
                 <tr className="cat-row uncat">
                   <th title="Spending from categories you deleted. Recategorize these transactions.">⚠️ Uncategorized</th>
                   <td />
-                  <td className="activity">{money(uncat.activity)}</td>
+                  <td className="activity"><ActivityButton state={state} categoryId={UNCAT} month={month} amount={uncat.activity} name="Uncategorized" /></td>
                   <td><span className={`avail-pill ${availableClass(null, uncat)}`}>{money(uncat.available)}</span></td>
                 </tr>
               </tbody>
@@ -1325,7 +1392,7 @@ function AddTransaction({ state, update, view, payees }) {
 
   return (
     <form className="add-txn" onSubmit={submit}>
-      <DatePicker date={date} onDate={setDate} repeat={repeat} nextDate={repeat && nextOccurrence({ frequency: repeat, startDate: date }, date)} onRepeat={setRepeat} />
+      <DatePicker date={date} onDate={setDate} repeat={repeat} nextDate={repeat && nextOccurrence({ frequency: repeat, startDate: date }, date)} onRepeat={(f) => { setRepeat(f); if (f === 'monthlyLast') setDate(lastDayOf(date.slice(0, 7))); }} />
       {!view && (
         <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Account">
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -1534,10 +1601,14 @@ function Accounts({ state, update, balances }) {
 
   const q = search.trim().toLowerCase();
   const catName = Object.fromEntries(state.budgetCategories.map((c) => [c.id, c.name]));
+  // A search like "68", "$68.40" or "1,200" also matches amounts (outflow or inflow, including split lines) that start with it.
+  const qAmount = /^[-+]?\$?[\d,]*\.?\d*$/.test(q) && /\d/.test(q) ? q.replace(/[-+$,]/g, '') : null;
+  const amountMatch = (t) => qAmount !== null && [t.amount, ...(t.splits || []).map((x) => x.amount)]
+    .some((c) => (Math.abs(c) / 100).toFixed(2).startsWith(qAmount));
   const searchText = (t) => [t.payee, t.memo, catName[t.categoryId], ...(t.splits || []).flatMap((s) => [catName[s.categoryId], s.memo])];
   const shown = txns
     .filter((t) => !view || t.accountId === view || t.transferAccountId === view)
-    .filter((t) => !q || searchText(t).some((s) => s?.toLowerCase().includes(q)))
+    .filter((t) => !q || searchText(t).some((s) => s?.toLowerCase().includes(q)) || amountMatch(t))
     .filter((t) => !onlyFlagged || t.flagged || dupOf.has(t.id))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   // Every payee used before, most recent first (one spelling per name, the latest).
@@ -1617,7 +1688,7 @@ function Accounts({ state, update, balances }) {
                     title="Show only flagged transactions and possible duplicates">⚑ Flagged & duplicates ({n})</button>
                 );
               })()}
-              <input className="search txn-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" aria-label="Search transactions" />
+              <input className="search txn-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search payee, category, $…" aria-label="Search transactions" />
             </div>
 
             {account && (

@@ -641,3 +641,21 @@ tbody.group-drop-after > tr:last-child > * { box-shadow: inset 0 -3px 0 var(--ac
 .flag-filter.on { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 .register th.flag-cell .flag-btn { color: var(--muted); }
 .register th.flag-cell .flag-btn.on { color: var(--danger); }
+/* The Plan's column headings stay visible just below the sticky toolbar. The scroll wrapper is turned off here
+   because an overflow container would keep the headings from sticking to the page. */
+.budget-panel > .table-scroll { overflow: visible; }
+.budget-table thead th { position: sticky; top: var(--toolbar-h, 0px); z-index: 3; background: var(--surface); }
+.activity-btn { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px; padding: 1px 6px; margin-right: -6px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.activity-btn:hover, .activity-btn.open { border-color: var(--border); background: var(--surface-2); }
+.activity-pop { position: fixed; z-index: 50; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); padding: 10px 12px; text-align: left; white-space: normal; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.activity-pop-head, .activity-pop-foot { display: flex; justify-content: space-between; gap: 8px; }
+.activity-pop-head { margin-bottom: 6px; }
+.activity-pop-foot { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 6px; }
+.activity-pop ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
+.activity-pop li { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--surface-2); }
+.activity-pop li .date { width: 2.8em; flex-shrink: 0; }
+.activity-pop li .grow { flex: 1; min-width: 0; }
+.activity-pop li .small { font-size: 0.8rem; }
+.activity-pop li.pending { font-style: italic; }
+.activity-pop .inflow { color: var(--accent); }
+.activity-pop .hint { margin: 4px 0; }
