@@ -1054,7 +1054,32 @@ function PayeeInput({ value, onChange, onPick, onBlur, payees, inputRef, boxClas
   );
 }
 
-function TxnRow({ t, view, state, update, payees }) {
+// Possible duplicates: same account(s) and amount, dated within 3 days of each other, unless marked "not a duplicate".
+const DUP_DAYS = 3;
+function findDuplicates(txns) {
+  const groups = new Map();
+  for (const t of txns) {
+    if (t.notDuplicate) continue;
+    const k = `${t.accountId}|${t.transferAccountId || ''}|${t.amount}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(t);
+  }
+  const dupOf = new Map();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    for (let i = 1; i < list.length; i++) {
+      const [a, b] = [list[i - 1], list[i]];
+      if ((fromKey(b.date) - fromKey(a.date)) / 86400000 <= DUP_DAYS) {
+        if (!dupOf.has(a.id)) dupOf.set(a.id, b);
+        if (!dupOf.has(b.id)) dupOf.set(b.id, a);
+      }
+    }
+  }
+  return dupOf;
+}
+
+function TxnRow({ t, view, state, update, payees, dup }) {
   const { budgetAccounts: accounts } = state;
   const p = perspective(t, view);
   const accountName = (id) => accounts.find((a) => a.id === id)?.name ?? '—';
@@ -1069,7 +1094,16 @@ function TxnRow({ t, view, state, update, payees }) {
   const unfinished = isSplit && (remainder !== 0 || t.splits.some((x) => lineUncat(x) || !x.amount));
   const [open, setOpen] = useState(false);
   const showLines = isSplit && (open || unfinished); // lines stay open until every one has a category and they add up
-  const lead = view ? 2 : 3; // columns before Category
+  const lead = 4; // columns before Category
+
+  // Moving to another account keeps the date, payee, amount and category. A transfer moved onto the account on its other
+  // side would be a transfer to itself, so it becomes Ready to Assign; a card's existing-debt line follows the card.
+  function moveTo(accountId) {
+    let category = p.category;
+    if (category === `xfer:${accountId}`) category = RTA;
+    else if (startingDebt) category = accounts.find((a) => a.id === accountId)?.type === 'credit' ? paymentId(accountId) : RTA;
+    replace(rewrite(t, accountId, p.amount, category));
+  }
 
   function changeCategory(value) {
     if (value === SPLIT) {
@@ -1119,16 +1153,23 @@ function TxnRow({ t, view, state, update, payees }) {
 
   return (
     <>
-    <tr className={[isUncat && 'uncat', t.pending && 'pending', isSplit && 'has-split'].filter(Boolean).join(' ')}>
+    <tr className={[isUncat && 'uncat', t.pending && 'pending', isSplit && 'has-split', dup && 'dup', t.flagged && 'flagged'].filter(Boolean).join(' ')}>
+      <td className="flag-cell">
+        <button className={`flag-btn ${t.flagged ? 'on' : ''}`} onClick={() => patch({ flagged: !t.flagged })}
+          title={t.flagged ? 'Flagged. Click to unflag.' : 'Flag this transaction'} aria-label={t.flagged ? 'Unflag' : 'Flag'} aria-pressed={Boolean(t.flagged)}>⚑</button>
+        {dup && (
+          <button className="dup-btn" onClick={() => patch({ notDuplicate: true })}
+            title={`Possible duplicate of ${dup.payee || 'a transaction'} on ${fromKey(dup.date).toLocaleDateString()} for ${money(Math.abs(dup.amount))}. Click if it's not a duplicate.`}
+            aria-label="Possible duplicate. Mark as not a duplicate">⚠</button>
+        )}
+      </td>
       <td><DatePicker date={t.date} onDate={(date) => patch({ date })} repeat={rec?.frequency ?? ''} nextDate={rec?.nextDate} onRepeat={setRepeat} /></td>
-      {!view && (
-        <td>
-          <select className="plain" value={p.own} aria-label="Account"
-            onChange={(e) => replace(rewrite(t, e.target.value, p.amount, p.category === `xfer:${e.target.value}` ? RTA : p.category))}>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </td>
-      )}
+      <td>
+        <select className="plain" value={p.own} aria-label="Account" onChange={(e) => moveTo(e.target.value)}
+          title={view ? 'Move to another account (it will leave this list)' : 'Move to another account'}>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </td>
       <td><PayeeInput className="plain" payees={payees} value={t.payee} placeholder="Payee" onChange={(payee) => patch({ payee })} aria-label="Payee" /></td>
       <td>
         <div className="cat-cell">
@@ -1149,11 +1190,18 @@ function TxnRow({ t, view, state, update, payees }) {
       <td><AmountInput cents={p.amount < 0 ? -p.amount : 0} blankZero onCommit={(v) => replace(rewrite(t, p.own, -v, p.category))} aria-label="Outflow" /></td>
       <td><AmountInput cents={p.amount > 0 ? p.amount : 0} blankZero className="inflow" onCommit={(v) => replace(rewrite(t, p.own, v, p.category))} aria-label="Inflow" /></td>
       <td>
-        <button className={`clear-btn ${t.pending ? 'is-pending' : ''}`} onClick={() => patch({ pending: !t.pending })}
-          title={t.pending ? 'Pending. Click once it clears your bank.' : 'Cleared. Click to mark pending.'}
-          aria-label={t.pending ? 'Mark cleared' : 'Mark pending'}>
-          {t.pending ? 'Pending' : '✓'}
-        </button>
+        {!t.pending && t.reconciledIn?.includes(p.own) ? (
+          <button className="clear-btn is-reconciled" title="Reconciled. Click to unlock it."
+            onClick={() => window.confirm('This transaction was reconciled with your bank. Unlock it? Changing it will make your balance differ from the last reconcile.')
+              && patch({ reconciledIn: t.reconciledIn.filter((id) => id !== p.own) })}
+            aria-label="Unlock reconciled transaction">🔒</button>
+        ) : (
+          <button className={`clear-btn ${t.pending ? 'is-pending' : ''}`} onClick={() => patch({ pending: !t.pending })}
+            title={t.pending ? 'Pending. Click once it clears your bank.' : 'Cleared. Click to mark pending.'}
+            aria-label={t.pending ? 'Mark cleared' : 'Mark pending'}>
+            {t.pending ? 'Pending' : '✓'}
+          </button>
+        )}
       </td>
       <td>
         <button className="icon-btn subtle" aria-label="Delete transaction" title="Delete"
@@ -1197,7 +1245,8 @@ function TxnRow({ t, view, state, update, payees }) {
 
 function AddTransaction({ state, update, view, payees }) {
   const { budgetAccounts: accounts, budgetTransactions: txns, budgetCategories: categories } = state;
-  const [date, setDate] = useState(todayKey);
+  // Start on the date of the last transaction added, so a batch from a statement doesn't need the date retyped.
+  const [date, setDate] = useState(() => txns.reduce((last, t) => ((t.createdAt || 0) > (last?.createdAt || 0) ? t : last), null)?.date ?? todayKey());
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? '');
   const [payee, setPayee] = useState('');
   const [category, setCategory] = useState(''); // '' shows the "Category" placeholder
@@ -1263,7 +1312,6 @@ function AddTransaction({ state, update, view, payees }) {
       update('budgetRecurring', (rs) => [...(rs || []), rec]);
     }
     update('budgetTransactions', (ts) => [...ts, t]);
-    setDate(todayKey());
     setCategory('');
     setRepeat('');
     setLines([]);
@@ -1368,6 +1416,82 @@ function RecurringList({ state, update, view }) {
   );
 }
 
+// Reconciling: type the balance your bank shows, then add missing transactions or mark pending ones cleared
+// until Home Hub's cleared balance matches. The typed balance is kept on the account until you finish or cancel.
+function Reconcile({ account, update, balance, pendingTotal, txns }) {
+  const credit = account.type === 'credit';
+  const target = account.reconcile?.balance;
+  const active = target !== undefined;
+  const [text, setText] = useState('');
+  const cleared = balance - pendingTotal;
+  const diff = active ? target - cleared : 0;
+  const setAccount = (fields) => update('budgetAccounts', (as) => as.map((a) => (a.id === account.id ? { ...a, ...fields } : a)));
+  const shown = (c) => money(credit ? -c : c); // a card shows what's owed as a positive number
+  const last = account.reconciled;
+
+  function start(e) {
+    e.preventDefault();
+    const c = parseMoney(text);
+    if (c === null) return;
+    setAccount({ reconcile: { balance: credit ? -Math.abs(c) : c } });
+    setText('');
+  }
+
+  function addAdjustment() {
+    update('budgetTransactions', (ts) => [...ts, {
+      id: newId(), date: todayKey(), accountId: account.id, payee: 'Reconciliation Balance Adjustment', categoryId: RTA, memo: '', amount: diff, createdAt: Date.now(),
+    }]);
+  }
+
+  function finish() {
+    // Lock in the cleared transactions so they're marked as reconciled.
+    const mine = (t) => t.accountId === account.id || t.transferAccountId === account.id;
+    update('budgetTransactions', (ts) => ts.map((t) => {
+      if (!mine(t) || t.pending) return t;
+      const done = new Set(t.reconciledIn || []);
+      done.add(account.id);
+      return { ...t, reconciledIn: [...done] };
+    }));
+    setAccount({ reconcile: undefined, reconciled: { date: todayKey(), balance: target } });
+  }
+
+  const lastText = last && ` Last reconciled ${fromKey(last.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} at ${shown(last.balance)}.`;
+  const unclearedCount = txns.filter((t) => t.pending).length;
+
+  if (!active) {
+    return (
+      <form className="reconcile" onSubmit={start}>
+        <span className="reconcile-label">Reconcile</span>
+        <input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)}
+          placeholder={credit ? 'Balance owed' : 'Balance at your bank'} aria-label={credit ? 'Balance owed' : 'Current bank balance'} />
+        <button className="btn" type="submit" disabled={parseMoney(text) === null}>Start</button>
+        {last && <span className="muted hint">{lastText.trim()}</span>}
+      </form>
+    );
+  }
+
+  return (
+    <div className={`reconcile active ${diff === 0 ? 'balanced' : ''}`}>
+      <div className="reconcile-figures">
+        <span><span className="muted">{credit ? 'Balance owed' : 'Bank'}</span> <AmountInput cents={Math.abs(target)} onCommit={(v) => setAccount({ reconcile: { balance: credit || target < 0 ? -v : v } })} aria-label={credit ? 'Balance owed' : 'Bank balance'} /></span>
+        <span><span className="muted">{credit ? 'Owed in Home Hub' : 'Cleared in Home Hub'}</span> <strong>{shown(cleared)}</strong></span>
+        <span><span className="muted">Difference</span> <strong className={diff === 0 ? 'ok' : 'negative'}>{diff === 0 ? '✓ $0.00' : shown(diff)}</strong></span>
+      </div>
+      <p className="hint">
+        {diff === 0
+          ? 'Balanced! Finish to mark these cleared transactions as reconciled.'
+          : `Add any transactions your bank shows that are missing below${unclearedCount ? `, or mark pending ones cleared (${unclearedCount} pending)` : ''}. The difference updates as you go.`}
+      </p>
+      <div className="reconcile-actions">
+        {diff === 0
+          ? <button className="btn primary" onClick={finish}>Finish reconciling</button>
+          : <button className="btn" onClick={addAdjustment} title="Adds a transaction for the difference, assigned to Ready to Assign">Add {shown(diff)} adjustment</button>}
+        <button className="link-btn" onClick={() => setAccount({ reconcile: undefined })}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
 function Accounts({ state, update, balances }) {
   const { budgetAccounts: accounts, budgetTransactions: txns } = state;
   const [view, setView] = useState(accounts[0]?.id ?? ''); // '' = all accounts
@@ -1376,7 +1500,9 @@ function Accounts({ state, update, balances }) {
   const [start, setStart] = useState('');
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(PAGE);
+  const [onlyFlagged, setOnlyFlagged] = useState(false);
   const account = accounts.find((a) => a.id === view);
+  const dupOf = findDuplicates(txns);
   const total = accounts.reduce((s, a) => s + balances[a.id], 0);
   const pending = accountBalances(accounts, txns.filter((t) => t.pending));
 
@@ -1412,6 +1538,7 @@ function Accounts({ state, update, balances }) {
   const shown = txns
     .filter((t) => !view || t.accountId === view || t.transferAccountId === view)
     .filter((t) => !q || searchText(t).some((s) => s?.toLowerCase().includes(q)))
+    .filter((t) => !onlyFlagged || t.flagged || dupOf.has(t.id))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   // Every payee used before, most recent first (one spelling per name, the latest).
   const payees = [];
@@ -1483,25 +1610,46 @@ function Accounts({ state, update, balances }) {
               ) : (
                 <h2 className="title-input">All accounts</h2>
               )}
+              {(() => {
+                const n = txns.filter((t) => (!view || t.accountId === view || t.transferAccountId === view) && (t.flagged || dupOf.has(t.id))).length;
+                return (n > 0 || onlyFlagged) && (
+                  <button className={`btn flag-filter ${onlyFlagged ? "on" : ""}`} onClick={() => setOnlyFlagged(!onlyFlagged)} aria-pressed={onlyFlagged}
+                    title="Show only flagged transactions and possible duplicates">⚑ Flagged & duplicates ({n})</button>
+                );
+              })()}
               <input className="search txn-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" aria-label="Search transactions" />
             </div>
 
+            {account && (
+              <Reconcile key={`reconcile-${account.id}`} account={account} update={update} balance={balances[account.id]} pendingTotal={pending[account.id]}
+                txns={txns.filter((t) => t.accountId === account.id || t.transferAccountId === account.id)} />
+            )}
             <AddTransaction key={view} state={state} update={update} view={view} payees={payees} />
             <RecurringList state={state} update={update} view={view} />
 
             {shown.length === 0 ? (
-              <p className="empty">{q ? 'No matching transactions.' : 'No transactions yet.'}</p>
+              <p className="empty">{onlyFlagged ? 'Nothing flagged and no possible duplicates.' : q ? 'No matching transactions.' : 'No transactions yet.'}</p>
             ) : (
               <div className="table-scroll">
                 <table className="register">
                   <thead>
                     <tr>
-                      <th>Date</th>{!view && <th>Account</th>}<th>Payee</th><th>Category</th><th>Memo</th>
+                      <th className="flag-cell">
+                        {(() => {
+                          const all = shown.every((t) => t.flagged);
+                          const ids = new Set(shown.map((t) => t.id));
+                          return (
+                            <button className={`flag-btn ${all ? 'on' : ''}`} aria-pressed={all}
+                              title={all ? `Unflag all ${shown.length} shown` : `Flag all ${shown.length} shown`} aria-label={all ? 'Unflag all shown' : 'Flag all shown'}
+                              onClick={() => update('budgetTransactions', (ts) => ts.map((t) => (ids.has(t.id) ? { ...t, flagged: !all } : t)))}>⚑</button>
+                          );
+                        })()}
+                      </th><th>Date</th><th>Account</th><th>Payee</th><th>Category</th><th>Memo</th>
                       <th className="num">Outflow</th><th className="num">Inflow</th><th>Status</th><th />
                     </tr>
                   </thead>
                   <tbody>
-                    {shown.slice(0, limit).map((t) => <TxnRow key={t.id} t={t} view={view} state={state} update={update} payees={payees} />)}
+                    {shown.slice(0, limit).map((t) => <TxnRow key={t.id} t={t} view={view} state={state} update={update} payees={payees} dup={dupOf.get(t.id)} />)}
                   </tbody>
                 </table>
               </div>
@@ -1581,23 +1729,30 @@ export default function Budget({ state, update }) {
         </div>
         {section !== 'accounts' && (
           <div className="rta-wrap">
-            {section === 'plan' && overspent.length > 0 && (
-              <button className={`btn overspent-alert ${filtering ? 'on' : ''}`} aria-pressed={filtering} onClick={() => setOnlyOverspent(!filtering)}
-                title={`${filtering ? 'Show all categories' : 'Show only overspent categories'}: ${overspent.map((c) => `${c.name} (${money(-budget.rows[c.id].available)})`).join(', ')}`}>
-                ⚠️ {overspent.length} overspent · {money(-overspentTotal)}
-              </button>
-            )}
-            {section === 'plan' && budget.underfunded > 0 && (
-              <button className="btn" onClick={assignUnderfunded} title="Assign what every target needs this month">
-                🎯 Fund targets ({money(budget.underfunded)})
-              </button>
-            )}
-            {section === 'plan' && (
-              <button className="btn" onClick={() => setCreatingCategory(true)} aria-pressed={creatingCategory}>+ Add category</button>
-            )}
-            <div className={`rta ${rta < 0 ? 'neg' : rta > 0 ? 'pos' : 'zero'}`}>
-              <strong>{money(rta)}</strong>
-              <span>{rta < 0 ? 'Assigned more than you have' : rta > 0 ? 'Ready to Assign' : 'All money assigned'}</span>
+            {/* Lined up over the main budget box: Add category at its left edge, Ready to Assign at its right edge. */}
+            <div className="rta-main">
+              {section === 'plan' && (
+                <button className="btn add-category-btn" onClick={() => setCreatingCategory(true)} aria-pressed={creatingCategory}>+ Add category</button>
+              )}
+              {section === 'plan' && overspent.length > 0 && (
+                <button className={`btn overspent-alert ${filtering ? 'on' : ''}`} aria-pressed={filtering} onClick={() => setOnlyOverspent(!filtering)}
+                  title={`${filtering ? 'Show all categories' : 'Show only overspent categories'}: ${overspent.map((c) => `${c.name} (${money(-budget.rows[c.id].available)})`).join(', ')}`}>
+                  <strong>{money(-overspentTotal)}</strong>
+                  <span>⚠️ {overspent.length} overspent</span>
+                </button>
+              )}
+              <div className={`rta ${rta < 0 ? 'neg' : rta > 0 ? 'pos' : 'zero'}`}>
+                <strong>{money(rta)}</strong>
+                <span>{rta < 0 ? 'Assigned more than you have' : rta > 0 ? 'Ready to Assign' : 'All money assigned'}</span>
+              </div>
+            </div>
+            {/* Over the side panel, at the far right. */}
+            <div className="rta-side">
+              {section === 'plan' && budget.underfunded > 0 && (
+                <button className="btn" onClick={assignUnderfunded} title="Assign what every target needs this month">
+                  🎯 Fund targets ({money(budget.underfunded)})
+                </button>
+              )}
             </div>
           </div>
         )}
