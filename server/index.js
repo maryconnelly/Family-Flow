@@ -12,7 +12,7 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT) || 3001;
 
 // Each key is a top-level array the client reads and replaces as a whole.
-const KEYS = ['lists', 'todos', 'recipes', 'meals', 'groceries', 'kids', 'chores', 'choreChecks', 'giftPeople', 'gifts', 'giftOccasions',
+const KEYS = ['lists', 'todos', 'recipes', 'meals', 'groceries', 'kids', 'chores', 'choreChecks', 'stepChecks', 'starLedger', 'rewards', 'familyGoals', 'advent', 'choreSettings', 'giftPeople', 'gifts', 'giftOccasions',
   'budgetAccounts', 'budgetGroups', 'budgetCategories', 'budgetAssigned', 'budgetTransactions', 'budgetPaychecks', 'budgetRecurring', 'events'];
 
 // Starter categories for the budget; rename or delete them in the app.
@@ -37,6 +37,20 @@ function defaultState() {
     ],
     chores: [],
     choreChecks: [],
+    stepChecks: [], // steps finished inside a chore, per day
+    starLedger: [], // stars earned, bonuses, and rewards asked for / approved
+    rewards: [
+      { id: 'reward1', emoji: '📱', name: '10 minutes of tablet', cost: 5 },
+      { id: 'reward2', emoji: '🍪', name: 'Special snack', cost: 5 },
+      { id: 'reward3', emoji: '🎲', name: 'Play a game with a grown-up', cost: 8 },
+      { id: 'reward4', emoji: '🌙', name: '15 minutes later bedtime', cost: 12 },
+      { id: 'reward5', emoji: '🎬', name: 'Pick the family movie', cost: 20 },
+      { id: 'reward6', emoji: '🍕', name: 'Pick what\'s for dinner', cost: 25 },
+      { id: 'reward7', emoji: '🧸', name: 'Small toy', cost: 60 },
+    ],
+    familyGoals: [{ id: 'family', target: 30, reward: '🍕 Family pizza night' }],
+    choreSettings: [], // [{ startDate }]: the day the kids' chart officially started
+    advent: [], // advent planner, one entry per December day: { year, day, emoji, activity, note, done }
     giftPeople: [],
     gifts: [],
     giftOccasions: [], // holidays added as Gifts tabs before any gift uses them

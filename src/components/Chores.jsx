@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { addDays, fmtMonthDay, todayKey, toKey } from '../dates.js';
 import { newId } from '../store.js';
+import { AVATARS, GREAT_DAY_OPTIONS, SECTIONS, deadlineToday, fmtDeadline, currentSection, doneDays, earnsBySection, gameLevel, kidStyle, sectionOf, setChoreDone, starBalance, streakInfo, unlocked } from '../kids.js';
+import KidMode from './KidMode.jsx';
+import KidRewards from './KidRewards.jsx';
+import { PicturePicker } from './ChorePicture.jsx';
 
 // Days are stored as getDay() numbers: 0 = Sunday … 6 = Saturday.
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -12,13 +16,6 @@ const PRESETS = [
   ['Weekends', [0, 6]],
 ];
 
-const SECTIONS = [
-  ['morning', '☀️ Morning'],
-  ['afterschool', '🎒 After School'],
-  ['evening', '🌙 Evening'],
-];
-// Chores saved before sections existed count as Morning.
-const sectionOf = (chore) => (SECTIONS.some(([id]) => id === chore.section) ? chore.section : 'morning');
 
 function SectionPicker({ value, onChange }) {
   return (
@@ -68,6 +65,64 @@ function DayPicker({ days, onChange }) {
   );
 }
 
+// A chore broken into small steps; kid mode shows one step at a time.
+function StepsEditor({ steps, onChange }) {
+  const list = steps.length ? steps : [];
+  const set = (i, v) => onChange(list.map((s, j) => (j === i ? v : s)));
+  return (
+    <div className="steps-edit">
+      <span className="hint">Steps (kid mode shows one at a time):</span>
+      <ol>
+        {list.map((s, i) => (
+          <li key={i}>
+            <input className="plain" value={s} onChange={(e) => set(i, e.target.value)} placeholder={`Step ${i + 1}`} aria-label={`Step ${i + 1}`}
+              autoFocus={!s && i === list.length - 1} />
+            <button type="button" className="icon-btn subtle" aria-label={`Remove step ${i + 1}`} onClick={() => onChange(list.filter((_, j) => j !== i))}>×</button>
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="link-btn" onClick={() => onChange([...list, ''])}>+ Add a step</button>
+    </div>
+  );
+}
+
+function ChoreExtras({ chore, patch, style }) {
+  return (
+    <div className="chore-extras">
+      {style === 'stars' && (
+        <label>
+          <span className="hint">Stars</span>
+          <select value={chore.stars || 1} onChange={(e) => patch({ stars: Number(e.target.value) })}>
+            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{'⭐'.repeat(n)}</option>)}
+          </select>
+        </label>
+      )}
+      <label>
+        <span className="hint">Done by</span>
+        <span className="deadline-input">
+          <input type="time" value={chore.deadline || ''} onChange={(e) => patch({ deadline: e.target.value || undefined })} aria-label="Done by time" />
+          {chore.deadline && <button type="button" className="icon-btn subtle" onClick={() => patch({ deadline: undefined })} aria-label="Remove deadline" title="Remove">×</button>}
+        </span>
+      </label>
+      <label>
+        <span className="hint">Timer</span>
+        <select value={chore.minutes || 0} onChange={(e) => patch({ minutes: Number(e.target.value) || undefined })}>
+          <option value={0}>None</option>
+          {[1, 2, 3, 5, 10, 15, 20, 30].map((n) => <option key={n} value={n}>{n} min</option>)}
+        </select>
+      </label>
+      <StepsEditor steps={chore.steps || []} onChange={(steps) => patch({ steps: steps.length ? steps : undefined })} />
+    </div>
+  );
+}
+
+const choreMeta = (chore, style) => [
+  style === 'stars' && (chore.stars || 1) > 1 && `${'⭐'.repeat(chore.stars)}`,
+  chore.deadline && `⏰ by ${fmtDeadline(chore.deadline)}`,
+  chore.minutes && `⏱ ${chore.minutes}m`,
+  chore.steps?.filter((x) => x.trim()).length && ((n) => `${n} step${n === 1 ? '' : 's'}`)(chore.steps.filter((x) => x.trim()).length),
+].filter(Boolean).join(' · ');
+
 // Moves chore `id` just before (or after) `targetId` in the full chores array; display order follows array order.
 function moveChore(chores, id, targetId, after) {
   if (id === targetId) return chores;
@@ -79,52 +134,90 @@ function moveChore(chores, id, targetId, after) {
   return rest;
 }
 
-// Collapsed to a button until needed; stays open after adding so several chores can be entered in a row.
-function AddChore({ sectionLabel, onAdd }) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [days, setDays] = useState(EVERY_DAY);
+// One window for adding or changing a chore, with every option, and checkboxes for kids and times of day:
+// each extra kid or time of day checked adds a copy of the chore there.
+function ChoreDialog({ kids, initialKids, initialSection, editing, onAdd, onSave, onDelete, onClose }) {
+  const blank = { name: '', days: EVERY_DAY, sections: [initialSection], stars: 1 };
+  const [draft, setDraft] = useState(() => (editing
+    ? { name: editing.name, image: editing.image, days: editing.days, sections: [sectionOf(editing)], stars: editing.stars || 1,
+      deadline: editing.deadline, minutes: editing.minutes, steps: editing.steps }
+    : blank));
+  const [kidIds, setKidIds] = useState(editing ? [editing.kidId] : initialKids);
+  const [added, setAdded] = useState('');
+  const nameRef = useRef(null);
+  const patch = (p) => setDraft((d) => ({ ...d, ...p }));
+  const toggleKid = (id) => setKidIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  const chosen = kids.filter((k) => kidIds.includes(k.id));
+  const anyStars = chosen.some((k) => kidStyle(k) === 'stars' && !earnsBySection(k));
+  const ready = draft.name.trim() && kidIds.length > 0 && draft.days.length > 0 && draft.sections.length > 0;
+  const toggleSection = (id) => patch({ sections: draft.sections.includes(id) ? draft.sections.filter((x) => x !== id) : SECTIONS.map(([x]) => x).filter((x) => x === id || draft.sections.includes(x)) });
 
-  function close() {
-    setOpen(false);
-    setName('');
-    setDays(EVERY_DAY);
-  }
-
-  if (!open) {
-    return (
-      <button type="button" className="add-chore-toggle" onClick={() => setOpen(true)}>
-        + Add new chore
-      </button>
-    );
+  function submit(e, again) {
+    e.preventDefault();
+    if (!ready) return;
+    if (editing) {
+      onSave(editing, kidIds, draft);
+      return onClose();
+    }
+    onAdd(kidIds, draft);
+    if (again) {
+      setAdded(`Added "${draft.name.trim()}" for ${chosen.map((k) => k.name).join(' and ')}.`);
+      setDraft({ ...blank, days: draft.days, sections: draft.sections });
+      nameRef.current?.focus();
+      nameRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } else onClose();
   }
 
   return (
-    <form
-      className="add-chore"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!name.trim() || days.length === 0) return;
-        onAdd(name.trim(), days);
-        setName('');
-      }}
-      onKeyDown={(e) => e.key === 'Escape' && close()}
-    >
-      <div className="add-row">
-        <input
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={`New ${sectionLabel.toLowerCase()} chore…`}
-          aria-label={`New ${sectionLabel.toLowerCase()} chore`}
-        />
-        <button className="btn primary" type="submit" disabled={days.length === 0}>Add</button>
-      </div>
-      <div className="add-chore-footer">
-        <DayPicker days={days} onChange={setDays} />
-        <button type="button" className="btn" onClick={close}>Done</button>
-      </div>
-    </form>
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <form className="dialog chore-dialog" onSubmit={(e) => submit(e, false)} role="dialog" aria-modal="true" aria-label={editing ? 'Change chore' : 'New chore'}>
+        <input ref={nameRef} className="event-title-input" autoFocus value={draft.name} onChange={(e) => patch({ name: e.target.value })}
+          placeholder="Chore name, e.g. 🪥 Brush teeth" aria-label="Chore name" />
+        <PicturePicker name={draft.name} image={draft.image} onChange={patch} />
+        <fieldset className="chore-kids">
+          <legend>For</legend>
+          {kids.map((k) => (
+            <label key={k.id} className={`kid-check ${kidIds.includes(k.id) ? 'on' : ''} ${k.id === 'kid2' ? 'kid-b' : 'kid-a'}`}>
+              <input type="checkbox" checked={kidIds.includes(k.id)} onChange={() => toggleKid(k.id)} />
+              <span className="kid-check-avatar">{k.avatar || '🙂'}</span>{k.name}
+            </label>
+          ))}
+        </fieldset>
+        <div className="chore-dialog-row">
+          <span className="hint">Time of day (check more than one to add it to each)</span>
+          <div className="section-checks" role="group" aria-label="Time of day">
+            {SECTIONS.map(([id, label]) => (
+              <label key={id} className={`section-check ${draft.sections.includes(id) ? 'on' : ''}`}>
+                <input type="checkbox" checked={draft.sections.includes(id)} onChange={() => toggleSection(id)} />{label}
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="chore-dialog-row">
+          <span className="hint">Repeats on</span>
+          <DayPicker days={draft.days} onChange={(days) => patch({ days })} />
+        </div>
+        <ChoreExtras chore={draft} style={anyStars ? 'stars' : 'stickers'} patch={patch} />
+        {added && <p className="hint chore-added">✓ {added}</p>}
+        {editing && kidIds.length * draft.sections.length > 1 && (
+          <p className="hint">This chore stays as is, and a copy is added for each other kid and time of day you've checked.</p>
+        )}
+        <div className="chore-dialog-actions">
+          {!ready && <span className="chore-dialog-need">{!draft.name.trim() ? 'Type a chore name' : !kidIds.length ? 'Check which kid it’s for' : !draft.sections.length ? 'Pick a time of day' : 'Pick at least one day'}</span>}
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          {editing && <button type="button" className="btn danger-btn" onClick={() => { onDelete(editing); onClose(); }}>Delete</button>}
+          <span className="grow" />
+          {editing ? (
+            <button type="submit" className="btn primary" disabled={!ready}>Save</button>
+          ) : (
+            <>
+              <button type="button" className="btn" disabled={!ready} onClick={(e) => submit(e, true)}>Add &amp; make another</button>
+              <button type="submit" className="btn primary" disabled={!ready}>Add chore</button>
+            </>
+          )}
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -149,8 +242,63 @@ function DayNav({ date, setDate }) {
   );
 }
 
-function KidChart({ kid, chores, section, sectionLabel, date, today, checked, update }) {
-  const [editingId, setEditingId] = useState(null);
+function KidSettings({ kid, state, update }) {
+  const patch = (p) => update('kids', (ks) => ks.map((k) => (k.id === kid.id ? { ...k, ...p } : k)));
+  const days = doneDays(state, kid.id);
+  return (
+    <div className="kid-settings">
+      <label>
+        <span className="hint">Kid mode style</span>
+        <select value={kidStyle(kid)} onChange={(e) => patch({ style: e.target.value })}>
+          <option value="stars">Stars, steps &amp; reward shop</option>
+          <option value="stickers">Picture tiles &amp; stickers (little kids)</option>
+        </select>
+      </label>
+      {kidStyle(kid) === 'stars' && (
+        <label>
+          <span className="hint">Earn stars</span>
+          <select value={earnsBySection(kid) ? 'section' : 'chore'} onChange={(e) => patch({ earnBy: e.target.value === 'section' ? 'section' : undefined })}>
+            <option value="chore">For each chore (set per chore)</option>
+            <option value="section">1 star for each part of the day, when every chore in it is done</option>
+          </select>
+        </label>
+      )}
+      <label>
+        <span className="hint">Reward game level</span>
+        <select value={gameLevel(kid)} onChange={(e) => patch({ gameLevel: e.target.value })}>
+          <option value="little">Little kid: gentle, slow, nothing to avoid</option>
+          <option value="big">Big kid: faster, with a twist (colors, things to dodge, longer patterns)</option>
+        </select>
+      </label>
+      <label>
+        <span className="hint">A great day (counts toward streaks, unlocks and the sticker chart) is</span>
+        <select value={kid.greatDay ?? 75} onChange={(e) => patch({ greatDay: Number(e.target.value) })}>
+          {GREAT_DAY_OPTIONS.map(([pct, label]) => <option key={pct} value={pct}>{label}</option>)}
+        </select>
+      </label>
+      <div>
+        <span className="hint">Buddy</span>
+        <div className="avatar-row">
+          {AVATARS.map(([emoji, at]) => (
+            <button key={emoji} type="button" className={kid.avatar === emoji ? 'on' : ''} disabled={!unlocked(kid, days, at)}
+              onClick={() => patch({ avatar: emoji })} title={unlocked(kid, days, at) ? undefined : `Unlocks after ${at} great days`}>{emoji}</button>
+          ))}
+        </div>
+      </div>
+      <label className="check-row">
+        <input type="checkbox" checked={Boolean(kid.unlockAll)} onChange={(e) => patch({ unlockAll: e.target.checked })} />
+        Unlock every buddy and world now <span className="muted">({days} great days so far)</span>
+      </label>
+    </div>
+  );
+}
+
+function KidChart({ kid, chores, section, sectionLabel, date, today, checked, state, update, onKidMode, onEditChore }) {
+  const [settings, setSettings] = useState(false);
+  const style = kidStyle(kid);
+  const metaStyle = earnsBySection(kid) ? 'section' : style;
+  const stars = starBalance(state, kid.id);
+  const { streak } = streakInfo(state, kid.id, checked);
   const [draggingId, setDraggingId] = useState(null);
   const [dropTarget, setDropTarget] = useState(null); // { id, after }
 
@@ -166,12 +314,7 @@ function KidChart({ kid, chores, section, sectionLabel, date, today, checked, up
     update('chores', (cs) => cs.filter((c) => c.id !== chore.id));
     update('choreChecks', (cs) => cs.filter((c) => c.choreId !== chore.id));
   };
-  const toggle = (choreId) =>
-    update('choreChecks', (cs) =>
-      checked.has(`${choreId}|${dateKey}`)
-        ? cs.filter((c) => !(c.choreId === choreId && c.date === dateKey))
-        : [...cs, { choreId, date: dateKey }],
-    );
+  const toggle = (chore) => setChoreDone(state, update, chore, dateKey, !checked.has(`${chore.id}|${dateKey}`));
   const reorder = (id, targetId, after) => update('chores', (cs) => moveChore(cs, id, targetId, after));
 
   // Arrow keys on a focused handle move the chore past its neighbor in the same list.
@@ -241,9 +384,10 @@ function KidChart({ kid, chores, section, sectionLabel, date, today, checked, up
             disabled={isFuture}
             title={isFuture ? 'Not yet!' : undefined}
             aria-label={`${chore.name} done`}
-            onChange={() => toggle(chore.id)}
+            onChange={() => toggle(chore)}
           />
         )}
+        {chore.image && <img className="chore-thumb" src={chore.image} alt="" />}
         <div className="chore-text">
           <input
             className="plain chore-name"
@@ -252,21 +396,11 @@ function KidChart({ kid, chores, section, sectionLabel, date, today, checked, up
             title="Click to rename"
             onChange={(e) => patchChore(chore.id, { name: e.target.value })}
           />
-          <button className="link-btn chore-days" onClick={() => setEditingId(editingId === chore.id ? null : chore.id)}>
-            {describeDays(chore.days)} ▾
+          <button className={`link-btn chore-days ${checkable && !done && dateKey === today && chore.deadline && new Date() > deadlineToday(chore.deadline) ? 'late' : ''}`} onClick={() => onEditChore(chore)} title="Change this chore">
+            {describeDays(chore.days)}{choreMeta(chore, metaStyle) && ` · ${choreMeta(chore, metaStyle)}`} ▾
           </button>
         </div>
         <button className="icon-btn subtle" onClick={() => removeChore(chore)} aria-label={`Delete ${chore.name}`} title="Delete chore">×</button>
-        {editingId === chore.id && (
-          <div className="chore-edit">
-            <DayPicker days={chore.days} onChange={(d) => d.length && patchChore(chore.id, { days: d })} />
-            <div className="move-to">
-              <span className="hint">Move to:</span>
-              <SectionPicker value={sectionOf(chore)} onChange={(sec) => patchChore(chore.id, { section: sec })} />
-              <button type="button" className="btn primary done-btn" onClick={() => setEditingId(null)}>Done</button>
-            </div>
-          </div>
-        )}
       </li>
     );
   }
@@ -274,6 +408,7 @@ function KidChart({ kid, chores, section, sectionLabel, date, today, checked, up
   return (
     <div className={`panel kid-panel ${kid.id === 'kid2' ? 'kid-b' : 'kid-a'}`}>
       <div className="panel-head">
+        <span className="kid-avatar" aria-hidden="true">{kid.avatar || '🙂'}</span>
         <input
           className="plain title-input"
           value={kid.name}
@@ -281,16 +416,19 @@ function KidChart({ kid, chores, section, sectionLabel, date, today, checked, up
           title="Click to rename"
           onChange={(e) => update('kids', (ks) => ks.map((k) => (k.id === kid.id ? { ...k, name: e.target.value } : k)))}
         />
-        {due.length > 0 && (
-          <div className="kid-stats">
-            {doneCount === due.length ? (
-              <span className="all-done">⭐ All done!</span>
-            ) : (
-              <span><strong>{doneCount}/{due.length}</strong> done</span>
-            )}
-          </div>
-        )}
+        <div className="kid-stats">
+          {due.length > 0 && (doneCount === due.length ? (
+            <span className="all-done">✓ All done!</span>
+          ) : (
+            <span><strong>{doneCount}/{due.length}</strong> done</span>
+          ))}
+          {style === 'stars' && <span title="Stars to spend">⭐ {stars.available}</span>}
+          {streak > 0 && <span title="Great days in a row">🔥 {streak}</span>}
+          <button className="icon-btn subtle kid-gear" onClick={() => setSettings(!settings)} aria-expanded={settings} aria-label={`${kid.name} settings`} title="Settings">⚙️</button>
+          <button className="btn kid-mode-btn" onClick={onKidMode}>▶ Kid mode</button>
+        </div>
       </div>
+      {settings && <KidSettings kid={kid} state={state} update={update} />}
 
       {chores.length === 0 ? (
         <p className="empty">No {sectionLabel.toLowerCase()} chores yet.</p>
@@ -307,28 +445,52 @@ function KidChart({ kid, chores, section, sectionLabel, date, today, checked, up
         </details>
       )}
 
-      <AddChore
-        key={section}
-        sectionLabel={sectionLabel}
-        onAdd={(name, choreDays) =>
-          update('chores', (cs) => [...cs, { id: newId(), kidId: kid.id, name, days: choreDays, section, createdAt: Date.now() }])
-        }
-      />
     </div>
   );
 }
 
-// Opens on the part of the day it is now.
-function currentSection() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'morning';
-  if (hour < 17) return 'afterschool';
-  return 'evening';
-}
 
 export default function Chores({ state, update }) {
   const { kids, chores, choreChecks } = state;
   const [section, setSection] = useState(currentSection);
+  const [kidModeId, setKidModeId] = useState(null);
+  const [newChoreFor, setNewChoreFor] = useState(null); // kid ids to start checked; null = closed
+  const [editingChore, setEditingChore] = useState(null);
+
+  const choreFields = (d) => {
+    const steps = d.steps?.filter((x) => x.trim());
+    return { name: d.name.trim(), image: d.image, days: d.days, stars: d.stars > 1 ? d.stars : undefined,
+      deadline: d.deadline || undefined, minutes: d.minutes || undefined, steps: steps?.length ? steps : undefined };
+  };
+
+  // Saving an existing chore: it keeps its place (and history) for the first kid/time checked, preferring where it is now;
+  // every other checked kid and time of day gets a new copy.
+  function saveChore(original, kidIds, d) {
+    const fields = choreFields(d);
+    const combos = kidIds.flatMap((kidId) => d.sections.map((section) => ({ kidId, section })));
+    const keepIndex = Math.max(0, combos.findIndex((c) => c.kidId === original.kidId && c.section === sectionOf(original)));
+    const keep = combos[keepIndex];
+    const copies = combos.filter((_, i) => i !== keepIndex);
+    const now = Date.now();
+    update('chores', (cs) => [
+      ...cs.map((c) => (c.id === original.id ? { ...c, ...fields, ...keep } : c)),
+      ...copies.map((m, i) => ({ id: newId(), ...m, ...fields, createdAt: now + i })),
+    ]);
+  }
+  function deleteChore(chore) {
+    update('chores', (cs) => cs.filter((c) => c.id !== chore.id));
+    update('choreChecks', (cs) => cs.filter((c) => c.choreId !== chore.id));
+  }
+
+  function addChore(kidIds, d) {
+    const steps = d.steps?.filter((x) => x.trim());
+    const base = { name: d.name.trim(), image: d.image, days: d.days, stars: d.stars > 1 ? d.stars : undefined,
+      deadline: d.deadline || undefined, minutes: d.minutes || undefined, steps: steps?.length ? steps : undefined };
+    const now = Date.now();
+    const made = kidIds.flatMap((kidId) => d.sections.map((section) => ({ kidId, section })));
+    update('chores', (cs) => [...cs, ...made.map((m, i) => ({ id: newId(), ...m, ...base, createdAt: now + i }))]);
+  }
+  const kidModeKid = kids.find((k) => k.id === kidModeId);
   const [date, setDate] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -343,7 +505,10 @@ export default function Chores({ state, update }) {
         <div className="section-tabs">
           <SectionPicker value={section} onChange={setSection} />
         </div>
-        <DayNav date={date} setDate={setDate} />
+        <div className="toolbar-left">
+          <button type="button" className="btn primary" onClick={() => setNewChoreFor([])}>+ New chore</button>
+          <DayNav date={date} setDate={setDate} />
+        </div>
       </div>
       <div className="kid-grid">
         {kids.map((kid) => (
@@ -356,10 +521,21 @@ export default function Chores({ state, update }) {
             date={date}
             today={today}
             checked={checked}
+            state={state}
             update={update}
+            onKidMode={() => setKidModeId(kid.id)}
+            onEditChore={setEditingChore}
           />
         ))}
       </div>
+      <KidRewards state={state} update={update} />
+      {newChoreFor && (
+        <ChoreDialog kids={kids} initialKids={newChoreFor} initialSection={section} onAdd={addChore} onClose={() => setNewChoreFor(null)} />
+      )}
+      {editingChore && (
+        <ChoreDialog key={editingChore.id} kids={kids} editing={editingChore} onSave={saveChore} onDelete={deleteChore} onClose={() => setEditingChore(null)} />
+      )}
+      {kidModeKid && <KidMode state={state} update={update} kid={kidModeKid} onExit={() => setKidModeId(null)} onSwitch={setKidModeId} />}
     </section>
   );
 }

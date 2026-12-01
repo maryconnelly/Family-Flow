@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { newId } from '../store.js';
+import { toKey } from '../dates.js';
+import { choreStart, familyProgress, kidStyle, starBalance } from '../kids.js';
+
+// The grown-up side of stars: approve reward requests, keep the shop fresh, give bonus stars, set the family goal.
+export default function KidRewards({ state, update }) {
+  const { kids } = state;
+  const rewards = state.rewards || [];
+  const ledger = state.starLedger || [];
+  const pending = ledger.filter((l) => l.type === 'redeem' && l.status === 'pending');
+  const kidName = (id) => kids.find((k) => k.id === id)?.name ?? '';
+  const goal = (state.familyGoals || [])[0] || { id: 'family', target: 0, reward: '' };
+  const progress = familyProgress(state);
+  const [emoji, setEmoji] = useState('🎁');
+  const [name, setName] = useState('');
+  const [cost, setCost] = useState('10');
+  const starKids = kids.filter((k) => kidStyle(k) === 'stars');
+
+  const decide = (id, status) => update('starLedger', (ls) => (status ? ls.map((l) => (l.id === id ? { ...l, status, decidedAt: Date.now() } : l)) : ls.filter((l) => l.id !== id)));
+  const patchReward = (id, p) => update('rewards', (rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const setGoal = (p) => update('familyGoals', () => [{ ...goal, ...p }]);
+  const bonus = (kidId) => update('starLedger', (ls) => [...(ls || []), { id: newId(), kidId, type: 'bonus', amount: 1, label: 'Bonus from a grown-up', at: Date.now() }]);
+
+  function addReward(e) {
+    e.preventDefault();
+    const c = Math.max(1, Math.round(Number(cost)) || 0);
+    if (!name.trim()) return;
+    update('rewards', (rs) => [...(rs || []), { id: newId(), emoji: emoji.trim() || '🎁', name: name.trim(), cost: c }]);
+    setName('');
+  }
+
+  const history = ledger.filter((l) => l.type !== 'earn' && l.status !== 'pending' && (l.date || toKey(new Date(l.at))) >= choreStart(state)).sort((a, b) => b.at - a.at).slice(0, 8);
+
+  return (
+    <div className="panel rewards-panel">
+      <div className="panel-head"><h2>⭐ Stars &amp; rewards</h2></div>
+
+      {pending.length > 0 && (
+        <div className="reward-requests">
+          <h3>Waiting for you</h3>
+          {pending.map((l) => (
+            <div key={l.id} className="reward-request">
+              <span><strong>{kidName(l.kidId)}</strong> wants {l.label} <span className="muted">(⭐ {l.amount})</span></span>
+              <button className="btn primary" onClick={() => decide(l.id, 'approved')}>Approve</button>
+              <button className="btn" onClick={() => decide(l.id, null)} title="The stars go back to them">Not now</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {starKids.length > 0 && (
+        <div className="star-balances">
+          {starKids.map((k) => {
+            const b = starBalance(state, k.id);
+            return (
+              <div key={k.id} className="star-balance">
+                <span>{k.avatar || '🙂'} {k.name}</span>
+                <strong>⭐ {b.available}</strong>
+                <button className="link-btn" onClick={() => bonus(k.id)} title="Give a bonus star for great effort">+1 bonus</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div>
+        <h3>Reward shop</h3>
+        <p className="hint">Small rewards they can get the same day matter most. Swap them out every few weeks to keep it fresh.</p>
+        <ul className="reward-list">
+          {[...rewards].sort((a, b) => a.cost - b.cost).map((r) => (
+            <li key={r.id}>
+              <input className="plain reward-emoji" value={r.emoji} onChange={(e) => patchReward(r.id, { emoji: e.target.value })} aria-label="Reward emoji" />
+              <input className="plain grow" value={r.name} onChange={(e) => patchReward(r.id, { name: e.target.value })} aria-label="Reward name" />
+              <span className="muted">⭐</span>
+              <input className="plain reward-cost" inputMode="numeric" value={r.cost}
+                onChange={(e) => patchReward(r.id, { cost: Math.max(1, Math.round(Number(e.target.value)) || 1) })} aria-label={`Stars for ${r.name}`} />
+              <button className="icon-btn subtle" aria-label={`Remove ${r.name}`} title="Remove"
+                onClick={() => update('rewards', (rs) => rs.filter((x) => x.id !== r.id))}>×</button>
+            </li>
+          ))}
+        </ul>
+        <form className="add-reward" onSubmit={addReward}>
+          <input className="reward-emoji" value={emoji} onChange={(e) => setEmoji(e.target.value)} aria-label="New reward emoji" />
+          <input className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a reward…" aria-label="New reward" />
+          <input className="reward-cost" inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} aria-label="Stars it costs" />
+          <button className="btn primary" type="submit">Add</button>
+        </form>
+      </div>
+
+      <div>
+        <h3>Family goal this week</h3>
+        <p className="hint">Each part of the day either kid finishes (every chore in Morning, After School or Evening) counts, so they're on the same team. Up to 42 a week with two kids.</p>
+        <div className="family-goal-edit">
+          <input className="grow" value={goal.reward} onChange={(e) => setGoal({ reward: e.target.value })} placeholder="e.g. 🍕 Pizza night" aria-label="Family goal reward" />
+          <input className="reward-cost" inputMode="numeric" value={goal.target || ''} onChange={(e) => setGoal({ target: Math.max(0, Math.round(Number(e.target.value)) || 0) })}
+            placeholder="30" aria-label="Parts of the day needed" />
+          <span className="muted">parts of the day</span>
+        </div>
+        {progress && (
+          <div className="family-goal-progress">
+            <div className="km-bar"><span style={{ width: `${(progress.done / progress.target) * 100}%` }} /></div>
+            <span className="muted">{progress.reached ? '🎉 Reached this week!' : `${progress.done} of ${progress.target} done this week${progress.target !== goal.target ? ' (special target this week)' : ''}`}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="chart-start">
+        <h3>Chart started</h3>
+        <p className="hint">Stars, streaks, great days and the family goal only count from this day. Change it to start fresh; nothing is deleted.</p>
+        <input type="date" value={choreStart(state)} onChange={(e) => update('choreSettings', () => [{ ...((state.choreSettings || [])[0] || {}), startDate: e.target.value }])}
+          aria-label="Chart start date" />
+      </div>
+
+      {history.length > 0 && (
+        <details className="star-history">
+          <summary>Recent rewards &amp; bonuses</summary>
+          <ul>
+            {history.map((l) => (
+              <li key={l.id}>
+                <span>{kidName(l.kidId)}: {l.label}</span>
+                <span className="muted">{l.type === 'redeem' ? `−${l.amount}` : `+${l.amount}`} ⭐ · {new Date(l.at).toLocaleDateString()}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
