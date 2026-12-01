@@ -2,6 +2,7 @@ import { fmtTime, monthGrid, todayKey, toKey } from '../dates.js';
 import { dayOfSpan, eventsOnDay } from '../google.js';
 import { SLOTS, findMeal, mealLabel } from '../meals.js';
 import { DayWeather } from './Weather.jsx';
+import { adventEntry } from './Advent.jsx';
 
 const MAX_EVENTS = 8;
 // Jan 4, 2026 is a Sunday; used only to get localized weekday names.
@@ -24,6 +25,7 @@ export default function MonthView({ state, calendar, weather, monthStart, onOpen
           const events = eventsOnDay(calendar.events, day);
           const dayMeals = SLOTS.map((slot) => mealLabel(findMeal(meals, key, slot), recipes)).filter(Boolean);
           const openTodos = todos.filter((t) => t.due === key && !t.done).length;
+          const advent = adventEntry(state, key);
           const classes = [
             'month-cell',
             day.getMonth() !== monthStart.getMonth() && 'outside',
@@ -47,6 +49,7 @@ export default function MonthView({ state, calendar, weather, monthStart, onOpen
                 );
               })}
               {events.length > MAX_EVENTS && <span className="month-more">+{events.length - MAX_EVENTS} more</span>}
+              {advent?.activity && <span className={`month-advent ${advent.done ? 'done' : ''}`}>🎄 {advent.emoji} {advent.activity}</span>}
               {dayMeals.length > 0 && <span className="month-meals">🍽 {dayMeals.join(' · ')}</span>}
               {openTodos > 0 && <span className="month-todos">☐ {openTodos} to-do{openTodos > 1 ? 's' : ''}</span>}
             </button>

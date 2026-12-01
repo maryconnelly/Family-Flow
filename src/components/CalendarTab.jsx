@@ -5,6 +5,7 @@ import WeekView from './WeekView.jsx';
 import { WeatherLocation } from './Weather.jsx';
 import { FAMILY, hubCalendarEvents } from '../family.js';
 
+
 function CalendarBar({ calendar }) {
   const { status, error, connect, disconnect, refresh } = calendar;
   return (

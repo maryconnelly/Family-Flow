@@ -7,6 +7,7 @@ import { MealSlot, TodoItem } from './common.jsx';
 import { DayWeather } from './Weather.jsx';
 import { applyDelete, applyEdit } from '../repeat.js';
 import EventDialog from './EventDialog.jsx';
+import { AdventSlot } from './Advent.jsx';
 
 function QuickAddTodo({ onAdd }) {
   const [text, setText] = useState('');
@@ -93,6 +94,7 @@ export default function WeekView({ state, update, calendar, weather, weekStart }
               </ul>
             )}
             <button type="button" className="add-event" onClick={() => setEditing({ date: key })}>+ Event</button>
+            <AdventSlot state={state} update={update} dateKey={key} />
 
             <div className="meals">
               {SLOTS.map((slot) => (
