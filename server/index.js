@@ -12,7 +12,7 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT) || 3001;
 
 // Each key is a top-level array the client reads and replaces as a whole.
-const KEYS = ['lists', 'todos', 'recipes', 'meals', 'groceries', 'kids', 'chores', 'choreChecks', 'stepChecks', 'starLedger', 'rewards', 'familyGoals', 'advent', 'choreSettings', 'giftPeople', 'gifts', 'giftOccasions',
+const KEYS = ['lists', 'todos', 'recipes', 'meals', 'groceries', 'kids', 'chores', 'choreChecks', 'stepChecks', 'screenChecks', 'starLedger', 'rewards', 'familyGoals', 'advent', 'choreSettings', 'giftPeople', 'gifts', 'giftOccasions',
   'budgetAccounts', 'budgetGroups', 'budgetCategories', 'budgetAssigned', 'budgetTransactions', 'budgetPaychecks', 'budgetRecurring', 'events'];
 
 // Starter categories for the budget; rename or delete them in the app.
@@ -38,6 +38,7 @@ function defaultState() {
     chores: [],
     choreChecks: [],
     stepChecks: [], // steps finished inside a chore, per day
+    screenChecks: [], // screen-time tidy-ups a kid checked off: { kidId, date, section, item }
     starLedger: [], // stars earned, bonuses, and rewards asked for / approved
     rewards: [
       { id: 'reward1', emoji: '📱', name: '10 minutes of tablet', cost: 5 },
