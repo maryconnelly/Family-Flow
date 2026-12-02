@@ -7,7 +7,7 @@ import { ChorePic } from './ChorePicture.jsx';
 import RewardGame from './KidGames.jsx';
 import {
   AVATARS, SECTIONS, THEMES, checkKey, deadlineToday, fmtDeadline, checkedSet, choresDue, currentSection, doneDays, familyProgress, kidStyle, nextUnlock,
-  earnsBySection, gameLevel, requestReward, setChoreDone, splitPicture, starBalance, starsFor, stepsDone, stickerFor, streakInfo, unlocked, weekChart,
+  earnsBySection, fmtMinutes, gameLevel, requestReward, requestTv, screenStatus, setScreenExtra, tvPrice, tvToday, setChoreDone, splitPicture, starBalance, starsFor, stepsDone, stickerFor, streakInfo, unlocked, weekChart,
 } from '../kids.js';
 
 const WEEK_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -192,6 +192,82 @@ function Shop({ state, update, kid, available, onClose, muted }) {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+// "Want screen time?": chores so far come first (no skipping). Then tidying up makes it free, or stars buy it (a grown-up approves).
+function TvButton({ state, kid, today, checked, onOpen }) {
+  const st = screenStatus(state, kid.id, today, checked);
+  const left = st.chores.filter((x) => !x.done).length;
+  const sub = left ? `${left} chore${left === 1 ? '' : 's'} to finish first` : st.free ? "It's free! Tap here" : 'Tidy up for free, or use ⭐';
+  return (
+    <button type="button" className={`km-tv-btn ${left === 0 ? 'ready' : ''}`} onClick={onOpen}>
+      <span className="km-tv-icon">📺</span>
+      <span className="km-tv-text"><strong>Want screen time?</strong><small>{sub}</small></span>
+    </button>
+  );
+}
+
+function TvSheet({ state, update, kid, today, checked, available, muted, onClose }) {
+  const st = screenStatus(state, kid.id, today, checked);
+  const left = st.chores.filter((x) => !x.done);
+  const price = tvPrice(state);
+  const usesStars = kidStyle(kid) === 'stars';
+  const { approved, pending } = tvToday(state, kid.id, today);
+  const buy = (blocks) => { requestTv(state, update, kid.id, today, blocks); play('coin', muted); confetti({ pieces: 30 }); };
+  const tick = (item, done) => {
+    setScreenExtra(update, kid.id, today, st.section, item, done);
+    if (done) { play('ding', muted); if (st.choresDone && st.extras.filter((x) => !x.done).length === 1) confetti({ big: true }); }
+  };
+  return (
+    <div className="km-sheet km-tv" role="dialog" aria-label="Want screen time?">
+      <div className="km-sheet-head"><h2>📺 Want screen time?</h2>{usesStars && <span className="km-stars-big">⭐ {available}</span>}<button className="km-close" onClick={onClose} aria-label="Close">✕</button></div>
+
+      <p className="km-tv-first">{left.length ? '1️⃣ First, finish your chores:' : `1️⃣ Chores so far: all done! ✓`}</p>
+      {left.length > 0 && (
+        <ul className="km-tv-list">
+          {left.map(({ chore }) => (
+            <li key={chore.id}><span className="km-tv-check" /><ChorePic chore={chore} className="km-tv-pic" fallback="⭐" /><span>{splitPicture(chore.name).label}</span></li>
+          ))}
+        </ul>
+      )}
+
+      <div className={`km-tv-step ${st.choresDone ? '' : 'later'}`}>
+        <p className="km-tv-first">2️⃣ Tidy up for <span className="km-free">FREE</span> screen time:</p>
+        <ul className="km-tv-list">
+          {st.extras.map(({ item, done }) => (
+            <li key={item} className={done ? 'done' : ''}>
+              <button type="button" className="km-tv-tick" onClick={() => tick(item, !done)} disabled={!st.choresDone} aria-pressed={done} aria-label={item}>
+                <span className="km-tv-check">{done ? '✓' : ''}</span><span>{item}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {(approved > 0 || pending > 0) && (
+        <p className="km-waiting">{approved > 0 && `✅ Bought today: ${fmtMinutes(approved)}`}{approved > 0 && pending > 0 && ' · '}{pending > 0 && `⏳ Waiting for a grown-up: ${fmtMinutes(pending)}`}</p>
+      )}
+
+      {!st.choresDone ? (
+        <p className="km-hint">🔒 Stars can't skip chores. Finish them first!</p>
+      ) : st.free ? (
+        <div className="km-tv-free">🎉 Screen time is free! Go tell a grown-up.</div>
+      ) : usesStars ? (
+        <div className="km-tv-buy">
+          <p className="km-tv-or">Don't want to tidy up? Use your stars:</p>
+          {[1, 2, 3].map((n) => {
+            const cost = price.stars * n;
+            return (
+              <button key={n} type="button" className="km-btn" disabled={available < cost} onClick={() => buy(n)}>
+                {fmtMinutes(price.minutes * n)}<small>⭐ {cost}</small>
+              </button>
+            );
+          })}
+          {available < price.stars && <p className="km-hint">Not enough stars. Tidying up is free!</p>}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -449,7 +525,7 @@ const gamesPlayed = new Set();
 
 export default function KidMode({ state, update, kid, onExit, onSwitch }) {
   const [section, setSection] = useState(currentSection);
-  const [sheet, setSheet] = useState(null); // 'shop' | 'look' | null
+  const [sheet, setSheet] = useState(null); // 'shop' | 'look' | 'tv' | null
   const [game, setGame] = useState(() => new URLSearchParams(window.location.search).has('kidgame'));
   const gameTimer = useRef(null);
   const phase = usePhase();
@@ -523,6 +599,7 @@ export default function KidMode({ state, update, kid, onExit, onSwitch }) {
         ) : (
           <StickersBody state={state} update={update} kid={kid} today={today} due={due} checked={checked} muted={muted} onSectionDone={onSectionDone} />
         )}
+        <TvButton state={state} kid={kid} today={today} checked={checked} onOpen={() => setSheet('tv')} />
         <FamilyGoal state={state} />
         {next && <p className="km-unlock">{next.at - days} more great day{next.at - days === 1 ? '' : 's'} to unlock {next.label}</p>}
       </main>
@@ -530,6 +607,7 @@ export default function KidMode({ state, update, kid, onExit, onSwitch }) {
       {sheet && <div className="km-scrim" onClick={() => setSheet(null)} />}
       {sheet === 'shop' && <Shop state={state} update={update} kid={kid} available={available} muted={muted} onClose={() => setSheet(null)} />}
       {game && <RewardGame key={kid.id} muted={muted} level={gameLevel(kid)} onClose={() => setGame(false)} />}
+      {sheet === 'tv' && <TvSheet state={state} update={update} kid={kid} today={today} checked={checked} available={available} muted={muted} onClose={() => setSheet(null)} />}
       {sheet === 'look' && <Picker kid={kid} days={days} update={update} phase={phase} onClose={() => setSheet(null)} />}
     </div>
   );

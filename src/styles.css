@@ -1043,3 +1043,31 @@ img.km-tile-pic { width: 48px; height: 48px; border-radius: 12px; }
 .kg-shell-row { position: relative; width: min(92vw, 560px); aspect-ratio: 4 / 1.1; }
 .kg-shell-box { position: absolute; top: 0; width: 22%; aspect-ratio: 1; border: none; border-radius: 22px; background: rgb(255 255 255 / 0.16); font-size: clamp(40px, 11vw, 72px); line-height: 1; cursor: pointer; box-shadow: 0 6px 0 rgb(0 0 0 / 0.2); transition: left 0.42s cubic-bezier(.5,0,.3,1); }
 .kg-shell-box.open { background: rgb(255 255 255 / 0.32); }
+
+/* Kid mode: Want to watch TV? */
+.km-tv-btn { display: flex; align-items: center; gap: 14px; width: 100%; border: none; border-radius: 24px; padding: 14px 20px; background: var(--km-card); color: var(--km-ink); text-align: left; box-shadow: 0 5px 0 rgb(0 0 0 / 0.08); cursor: pointer; }
+.km-tv-btn.ready { background: linear-gradient(135deg, #fff6c2, #ffe08a); box-shadow: 0 0 0 3px #ffd23f, 0 5px 0 rgb(0 0 0 / 0.08); }
+.km-tv-icon { font-size: 2.6rem; line-height: 1; }
+.km-tv-text { display: flex; flex-direction: column; gap: 2px; }
+.km-tv-text strong { font-size: 1.35rem; }
+.km-tv-text small { font-size: 1rem; opacity: 0.75; }
+.km-tv-first { font-size: 1.25rem; font-weight: 700; margin: 4px 0; }
+.km-tv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.km-tv-list li { display: flex; align-items: center; gap: 12px; font-size: 1.2rem; font-weight: 600; background: rgb(0 0 0 / 0.04); border-radius: 16px; padding: 8px 12px; }
+.km-tv-list li.done { opacity: 0.6; }
+.km-tv-list li.done span:last-child { text-decoration: line-through; }
+.km-tv-check { width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; border: 3px solid var(--km-accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 900; color: #fff; }
+.km-tv-list li.done .km-tv-check { background: #3fbf5f; border-color: #3fbf5f; }
+.km-tv-pic { font-size: 1.8rem; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; object-fit: cover; border-radius: 10px; }
+.km-tv-buy { display: flex; gap: 10px; flex-wrap: wrap; }
+.km-tv-buy .km-btn { flex: 1; min-width: 110px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 1.15rem; }
+.km-tv-buy .km-btn small { font-size: 0.95rem; opacity: 0.85; }
+.km-tv-buy .km-btn:disabled { opacity: 0.4; }
+.km-tv-buy .km-hint { flex-basis: 100%; }
+.before-tv { font-size: 0.9rem; }
+.km-tv-step.later { opacity: 0.45; }
+.km-free { background: #3fbf5f; color: #fff; border-radius: 8px; padding: 0 8px; }
+.km-tv-tick { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: none; padding: 0; text-align: left; font: inherit; font-size: 1.2rem; font-weight: 600; color: inherit; cursor: pointer; }
+.km-tv-tick:disabled { cursor: default; }
+.km-tv-free { background: linear-gradient(135deg, #d6ffd9, #a8f0b0); color: #14532d; border-radius: 18px; padding: 16px; font-size: 1.4rem; font-weight: 800; text-align: center; animation: km-star-pop 0.5s cubic-bezier(.3,1.7,.5,1) both; }
+.km-tv-or { flex-basis: 100%; margin: 4px 0 0; font-weight: 700; font-size: 1.1rem; }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { newId } from '../store.js';
 import { toKey } from '../dates.js';
-import { choreStart, familyProgress, kidStyle, starBalance } from '../kids.js';
+import { choreStart, familyProgress, kidStyle, screenExtras, starBalance, tvPrice } from '../kids.js';
 
 // The grown-up side of stars: approve reward requests, keep the shop fresh, give bonus stars, set the family goal.
 export default function KidRewards({ state, update }) {
@@ -20,6 +20,10 @@ export default function KidRewards({ state, update }) {
   const decide = (id, status) => update('starLedger', (ls) => (status ? ls.map((l) => (l.id === id ? { ...l, status, decidedAt: Date.now() } : l)) : ls.filter((l) => l.id !== id)));
   const patchReward = (id, p) => update('rewards', (rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
   const setGoal = (p) => update('familyGoals', () => [{ ...goal, ...p }]);
+  const [extra, setExtra] = useState('');
+  const patchSettings = (p) => update('choreSettings', () => [{ ...((state.choreSettings || [])[0] || { id: 'settings' }), ...p }]);
+  const setExtras = (list) => patchSettings({ screenExtras: list });
+  const setTv = (p) => update('choreSettings', () => { const cur = (state.choreSettings || [])[0] || { id: 'settings' }; return [{ ...cur, tv: { ...tvPrice(state), ...p } }]; });
   const bonus = (kidId) => update('starLedger', (ls) => [...(ls || []), { id: newId(), kidId, type: 'bonus', amount: 1, label: 'Bonus from a grown-up', at: Date.now() }]);
 
   function addReward(e) {
@@ -103,6 +107,30 @@ export default function KidRewards({ state, update }) {
             <span className="muted">{progress.reached ? '🎉 Reached this week!' : `${progress.done} of ${progress.target} done this week${progress.target !== goal.target ? ' (special target this week)' : ''}`}</span>
           </div>
         )}
+      </div>
+
+      <div>
+        <h3>📺 Screen time</h3>
+        <p className="hint">Every chore from the parts of the day so far has to be done first (stars can't skip those). Then these tidy-ups make screen time free; kids check them off once each part of the day. Or they can skip the tidy-ups and spend stars, which you approve here.</p>
+        <ul className="reward-list">
+          {screenExtras(state).map((item, i) => (
+            <li key={i}>
+              <input className="plain grow" value={item} onChange={(e) => setExtras(screenExtras(state).map((x, j) => (j === i ? e.target.value : x)))} aria-label="Tidy-up" />
+              <button className="icon-btn subtle" aria-label={`Remove ${item}`} title="Remove" onClick={() => setExtras(screenExtras(state).filter((_, j) => j !== i))}>×</button>
+            </li>
+          ))}
+        </ul>
+        <form className="add-reward" onSubmit={(e) => { e.preventDefault(); if (extra.trim()) { setExtras([...screenExtras(state), extra.trim()]); setExtra(''); } }}>
+          <input className="grow" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Add a tidy-up…" aria-label="New tidy-up" />
+          <button className="btn" type="submit">Add</button>
+        </form>
+        <div className="family-goal-edit">
+          <span className="muted">Or buy it:</span>
+          <input className="reward-cost" inputMode="numeric" value={tvPrice(state).stars} onChange={(e) => setTv({ stars: Math.max(1, Math.round(Number(e.target.value)) || 1) })} aria-label="Stars for screen time" />
+          <span className="muted">⭐ =</span>
+          <input className="reward-cost" inputMode="numeric" value={tvPrice(state).minutes} onChange={(e) => setTv({ minutes: Math.max(5, Math.round(Number(e.target.value)) || 30) })} aria-label="Minutes of screen time" />
+          <span className="muted">minutes</span>
+        </div>
       </div>
 
       <div className="chart-start">

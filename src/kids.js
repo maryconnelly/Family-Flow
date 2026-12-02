@@ -115,6 +115,48 @@ export function starBalance(state, kidId) {
   return { balance, pending, available: balance - pending };
 }
 
+/* ---------- TV time ---------- */
+
+// What TV costs: `stars` buys `minutes` (set by a grown-up in Stars & rewards).
+export const tvPrice = (state) => ({ stars: 1, minutes: 30, ...(((state.choreSettings || [])[0] || {}).tv || {}) });
+export const fmtMinutes = (m) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m / 60} hour${m === 60 ? '' : 's'}`);
+
+// Screen time rules: every chore from the parts of the day that have started must be done (stars can't skip those).
+// Then the tidy-ups (toys out of the living room & kitchen, room clean) make it free; skipping them means paying stars.
+export const DEFAULT_SCREEN_EXTRAS = ['🧸 Toys out of the living room & kitchen', '🛏️ Room is clean'];
+export const screenExtras = (state) => ((state.choreSettings || [])[0] || {}).screenExtras ?? DEFAULT_SCREEN_EXTRAS;
+const sectionIndex = (id) => SECTIONS.findIndex(([x]) => x === id);
+
+export function screenStatus(state, kidId, dateKey, checked = checkedSet(state)) {
+  const section = currentSection();
+  const upTo = sectionIndex(section);
+  const chores = choresDue(state.chores, kidId, dateKey).filter((c) => sectionIndex(sectionOf(c)) <= upTo)
+    .map((c) => ({ chore: c, done: checked.has(checkKey(c.id, dateKey)) }));
+  // Tidy-ups are checked once per part of the day, since toys come back out.
+  const ticks = new Set((state.screenChecks || []).filter((t) => t.kidId === kidId && t.date === dateKey && t.section === section).map((t) => t.item));
+  const extras = screenExtras(state).map((item) => ({ item, done: ticks.has(item) }));
+  const choresDone = chores.every((x) => x.done);
+  return { section, chores, extras, choresDone, free: choresDone && extras.every((x) => x.done) };
+}
+
+export function setScreenExtra(update, kidId, dateKey, section, item, done) {
+  const same = (t) => t.kidId === kidId && t.date === dateKey && t.section === section && t.item === item;
+  update('screenChecks', (ts) => (done ? [...(ts || []).filter((t) => !same(t)), { kidId, date: dateKey, section, item }] : (ts || []).filter((t) => !same(t))));
+}
+
+// Screen time bought today (approved or waiting for a grown-up).
+export function tvToday(state, kidId, dateKey) {
+  const mine = (state.starLedger || []).filter((l) => l.kidId === kidId && l.tv && l.date === dateKey && l.type === 'redeem');
+  const sum = (st) => mine.filter((l) => l.status === st).reduce((n, l) => n + l.minutes, 0);
+  return { approved: sum('approved'), pending: sum('pending') };
+}
+
+export function requestTv(state, update, kidId, dateKey, blocks) {
+  const { stars, minutes } = tvPrice(state);
+  const m = minutes * blocks;
+  update('starLedger', (ls) => [...(ls || []), { id: newId(), kidId, type: 'redeem', status: 'pending', tv: true, minutes: m, date: dateKey, amount: stars * blocks, label: `📺 ${fmtMinutes(m)} of screen time`, at: Date.now() }]);
+}
+
 export function requestReward(update, kidId, reward) {
   update('starLedger', (ls) => [...(ls || []), { id: newId(), kidId, type: 'redeem', status: 'pending', amount: reward.cost, rewardId: reward.id, label: `${reward.emoji} ${reward.name}`, at: Date.now() }]);
 }
