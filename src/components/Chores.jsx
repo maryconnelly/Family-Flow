@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { addDays, fmtMonthDay, todayKey, toKey } from '../dates.js';
 import { newId } from '../store.js';
 import { AVATARS, GREAT_DAY_OPTIONS, SECTIONS, deadlineToday, fmtDeadline, currentSection, doneDays, earnsBySection, gameLevel, kidStyle, sectionOf, setChoreDone, starBalance, streakInfo, unlocked } from '../kids.js';
+import { FamilyTablet } from './Gate.jsx';
 import KidMode from './KidMode.jsx';
 import KidRewards from './KidRewards.jsx';
 import { PicturePicker } from './ChorePicture.jsx';
@@ -529,6 +530,7 @@ export default function Chores({ state, update }) {
         ))}
       </div>
       <KidRewards state={state} update={update} />
+      <FamilyTablet />
       {newChoreFor && (
         <ChoreDialog kids={kids} initialKids={newChoreFor} initialSection={section} onAdd={addChore} onClose={() => setNewChoreFor(null)} />
       )}

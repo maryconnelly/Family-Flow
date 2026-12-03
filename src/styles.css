@@ -1071,3 +1071,99 @@ img.km-tile-pic { width: 48px; height: 48px; border-radius: 12px; }
 .km-tv-tick:disabled { cursor: default; }
 .km-tv-free { background: linear-gradient(135deg, #d6ffd9, #a8f0b0); color: #14532d; border-radius: 18px; padding: 16px; font-size: 1.4rem; font-weight: 800; text-align: center; animation: km-star-pop 0.5s cubic-bezier(.3,1.7,.5,1) both; }
 .km-tv-or { flex-basis: 100%; margin: 4px 0 0; font-weight: 700; font-size: 1.1rem; }
+
+/* Kids-only chore chart (/kids) */
+.kids-home { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 24px 16px;
+  background: linear-gradient(180deg, #bfe3ff 0%, #fff6d6 100%); color: #1f2a44; font-family: Poppins, system-ui, sans-serif; }
+.kids-home h1 { margin: 0; font-size: clamp(2rem, 6vw, 3rem); font-weight: 800; text-align: center; }
+.kids-home-msg { font-size: 1.4rem; font-weight: 600; }
+.kids-offline { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 60; max-width: calc(100% - 32px); padding: 8px 16px; border-radius: 999px; background: rgba(20, 30, 50, 0.78); color: #fff; font-size: 0.9rem; text-align: center; pointer-events: none; }
+.kids-home-kids { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; }
+.kids-home-kid { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(42vw, 260px); padding: 24px 12px; border: none; border-radius: 32px; background: #fff;
+  box-shadow: 0 8px 0 rgb(0 0 0 / 0.1); cursor: pointer; font-family: inherit; color: inherit; transition: transform 0.1s; }
+.kids-home-kid:active { transform: translateY(4px); box-shadow: 0 4px 0 rgb(0 0 0 / 0.1); }
+.kids-home-kid.kid-a { border-top: 8px solid var(--kid-a, #3b82c4); }
+.kids-home-kid.kid-b { border-top: 8px solid var(--kid-b, #d9822b); }
+.kids-home-avatar { font-size: clamp(64px, 14vw, 110px); line-height: 1; }
+.kids-home-name { font-size: 1.8rem; font-weight: 800; }
+.kids-home-sub { font-size: 1.05rem; opacity: 0.75; text-align: center; }
+
+/* Grown-up PIN screen (other devices) and Family tablet panel */
+.pin-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--bg, #f6f3ec); color: var(--text, #222); font-family: Poppins, system-ui, sans-serif; }
+.pin-box { width: min(100%, 340px); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.pin-box h1 { margin: 0; font-size: 1.6rem; }
+.pin-box p { margin: 0; color: var(--muted, #666); }
+.pin-icon { font-size: 48px; }
+.pin-dots { display: flex; gap: 12px; margin: 8px 0; }
+.pin-dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; opacity: 0.5; }
+.pin-dots span.on { background: currentColor; opacity: 1; }
+.pin-msg { color: #c0392b !important; font-weight: 600; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; }
+.pin-pad button { height: 72px; border-radius: 50%; border: 1px solid var(--border, #ddd); background: var(--surface, #fff); color: inherit; font: inherit; font-size: 1.6rem; font-weight: 600; cursor: pointer; }
+.pin-pad button.go { background: var(--accent, #2f80ed); color: #fff; border: none; }
+.pin-pad button:disabled { opacity: 0.4; }
+.pin-kids { margin-top: 12px; font-weight: 600; color: var(--accent, #2f80ed); }
+.family-tablet .tablet-url code { font-size: 1.05rem; user-select: all; }
+.family-tablet .add-reward { flex-wrap: wrap; }
+.family-tablet .add-reward .hint { flex-basis: 100%; }
+
+/* Kid mode, sideways on a tablet: chore card left, the rest right. Upright, the column wrappers disappear. */
+.km-cols, .km-col-main, .km-col-side { display: contents; }
+@media (orientation: landscape) and (min-width: 900px) {
+  .km-main { max-width: 1180px; }
+  .km-cols { display: flex; align-items: flex-start; gap: 24px; }
+  .km-col-main { display: flex; flex-direction: column; flex: 1.15 1 0; min-width: 0; position: -webkit-sticky; position: sticky; top: 12px; }
+  .km-col-side { display: flex; flex-direction: column; gap: 16px; flex: 1 1 0; min-width: 0; }
+  .km-col-side .km-tiles.small { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .km-col-main .km-card { min-height: 420px; justify-content: center; }
+}
+
+/* ---------- Older Safari (iOS 12–14.0): no flex `gap`, `aspect-ratio` or `clamp()` ----------
+   `translate` arrived in Safari 14.1 alongside flex gap, so it's a handy test for "this browser has flex gap". */
+@supports not (translate: 1px) {
+  /* Spacing that flex `gap` would have added, for the kid screens. */
+  .km-main > * + *, .km-card > * + *, .km-steps > * + *, .km-tv-list > * + *, .km-sheet > * + *, .kg-intro > * + *, .kg-play > * + *,
+  .kg-top > * + *, .kg-copy > * + *, .kg-shell > * + *, .kids-home > * + *, .km-choose > * + *, .km-family > * + *, .pin-box > * + * { margin-top: 12px; }
+  .km-head > * + *, .km-progress > * + *, .km-goal > * + *, .km-family-head > * + *, .km-sheet-head > * + *, .km-reward > * + *,
+  .km-tv-btn > * + *, .km-tv-list li > * + *, .km-tv-tick > * + *, .km-steps li > * + *, .km-name-btn > * + *, .km-switch-menu button > * + *,
+  .km-deadline > * + * { margin-left: 10px; }
+  .km-sections > *, .km-tiles > *, .km-week > *, .kg-dots > *, .km-tv-buy > *, .kids-home-kids > *, .pin-dots > *, .km-rewards > * { margin: 5px; }
+  .kids-home-kid > * + *, .km-tile > * + *, .km-week-day > * + *, .km-tv-text > * + *, .kg-intro > * + * { margin-top: 6px; }
+
+  /* Old Safari lets items in a vertical flex stack shrink smaller than their contents, so they overlap. Stop that. */
+  .km-col-main > * + *, .km-col-side > * + * { margin-top: 12px; }
+  .km-col-main > *, .km-col-side > * { flex-shrink: 0; }
+  @media (orientation: portrait), (max-width: 899px) { .km-col-side > :first-child, .km-col-main > :first-child { margin-top: 12px; } }
+  @media (orientation: landscape) and (min-width: 900px) { .km-cols > * + * { margin-left: 24px; } }
+  .km > *, .km-main > *, .km-card > *, .km-steps > *, .km-choose > *, .km-tile > *, .km-goal-text > *, .km-family > *, .km-week-day > *,
+  .km-reward > *, .km-sheet > *, .km-dl-text > *, .kg > *, .kg-intro > *, .kg-play > *, .kg-top > *, .kg-copy > *, .kg-shell > *,
+  .km-tv-text > *, .km-tv-list > *, .kids-home > *, .kids-home-kid > *, .pin-box > *, .km-sections > *, .km-head > * { flex-shrink: 0; }
+
+  /* Old Safari sizes flex layouts inside buttons and cards wrongly (clipped "I did it!", tiles spilling over). Use plain blocks there. */
+  .km-card { display: block; }
+  .km-card > * { display: block; margin-left: auto; margin-right: auto; }
+  .km-card > button, .km-card > .km-done { display: inline-block; }
+  .km-done { line-height: 1.25; }
+  .km-tile, .km-reward, .kids-home-kid { display: block; }
+  .km-tile > *, .km-reward > *, .kids-home-kid > * { display: block; margin-left: auto; margin-right: auto; }
+  .km-tile > .km-undo { position: absolute; display: inline-block; }
+  .km-tile > * + * { margin-top: 4px; }
+
+  /* Fixed sizes where `aspect-ratio` would have kept things square. */
+  .kg-hole { height: 26vw; max-height: 170px; }
+  .kg-present { height: 26vw; max-height: 160px; }
+  .kg-card { height: 20vw; max-height: 140px; }
+  .kg-cards.big .kg-card { height: 18vw; max-height: 120px; }
+  .kg-pad { height: 40vw; max-height: 200px; }
+  .kg-shell-row { height: 24vw; max-height: 150px; }
+  .kg-shell-box { height: 20vw; max-height: 124px; }
+  .km-themes button { height: 120px; }
+
+  /* Plain sizes where `clamp()` was used. */
+  .kg-present, .kg-card { font-size: 60px; }
+  .kg-cards.big .kg-card { font-size: 48px; }
+  .kg-shell-box { font-size: 56px; }
+  .kg-critter { font-size: 64px; }
+  .kids-home h1 { font-size: 2.4rem; }
+  .kids-home-avatar { font-size: 96px; }
+}

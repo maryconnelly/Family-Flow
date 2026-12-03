@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { confetti, note, play } from '../celebrate.js';
+import { onPress, safeEmoji } from '../compat.js';
 
 // A quick reward game for finishing every chore in a part of the day: one short round, picked at random.
 // Everything is tap-only with big targets and almost no reading. Little kids get gentle versions;
@@ -41,7 +42,7 @@ function Balloons({ muted, onScore, big }) {
       {balloons.map((b, i) => (
         <button key={b.id} type="button" className={`kg-floater kg-rise ${popped.has(b.id) ? 'gone' : ''} ${nope === b.id ? 'nope' : ''}`} aria-label={b.red ? 'Red balloon' : 'Balloon'}
           style={{ left: `${b.left}%`, animationDuration: `${b.dur}s`, animationDelay: `${b.delay}s`, filter: b.hue ? `hue-rotate(${b.hue}deg)` : undefined }}
-          onPointerDown={() => pop(b, i)} onAnimationIteration={() => setBalloons((bs) => bs.map((x) => (x.id === b.id ? make(i, true) : x)))}>
+          {...onPress(() => pop(b, i))} onAnimationIteration={() => setBalloons((bs) => bs.map((x) => (x.id === b.id ? make(i, true) : x)))}>
           {popped.has(b.id) ? '💥' : '🎈'}
         </button>
       ))}
@@ -73,7 +74,7 @@ function Snow({ muted, onScore, big }) {
       {big && <p className="kg-rule">Catch ⭐ — not 💣!</p>}
       {flakes.map((f) => (
         <button key={f.id} type="button" className="kg-floater kg-fall" aria-label={f.bomb ? 'Bomb' : 'Star'}
-          style={{ left: `${f.left}%`, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s` }} onPointerDown={(e) => grab(f, e)}
+          style={{ left: `${f.left}%`, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s` }} {...onPress((e) => grab(f, e))}
           onAnimationIteration={() => setFlakes((fs) => fs.map((x, i) => (x.id === f.id ? { ...make(i), delay: 0 } : x)))}>
           {f.emoji}
         </button>
@@ -88,6 +89,7 @@ function Snow({ muted, onScore, big }) {
 // Tap the critter when it peeks out of a hole, 8 times. Big kids: 10, faster, and don't tap the skunk (it takes a point back).
 const CRITTERS = ['🐰', '🐹', '🦔', '🐸', '🐿️', '🐻'];
 function Peekaboo({ muted, onScore, big }) {
+  const skunkEmoji = useMemo(() => safeEmoji('🦨'), []); // older iPads have no skunk; they get a snake
   const speed = big ? 950 : 1300;
   const [at, setAt] = useState(null); // { hole, emoji, n, skunk }
   const [bonked, setBonked] = useState(null);
@@ -98,12 +100,12 @@ function Peekaboo({ muted, onScore, big }) {
       let hole = rand(6);
       if (cur && hole === cur.hole) hole = (hole + 1 + rand(5)) % 6;
       const skunk = big && n > 0 && Math.random() < 0.28;
-      return { hole, emoji: skunk ? '🦨' : pick(CRITTERS), skunk, n: ++n };
+      return { hole, emoji: skunk ? skunkEmoji : pick(CRITTERS), skunk, n: ++n };
     });
     show();
     const t = setInterval(show, speed);
     return () => clearInterval(t);
-  }, [big, speed]);
+  }, [big, speed, skunkEmoji]);
   const tap = (i) => {
     if (!at || at.hole !== i || bonked === at.n) return;
     setBonked(at.n);
@@ -112,12 +114,12 @@ function Peekaboo({ muted, onScore, big }) {
   };
   return (
     <div className="kg-holes">
-      {big && <p className="kg-rule kg-rule-static">Tap the critters — not the 🦨!</p>}
+      {big && <p className="kg-rule kg-rule-static">Tap the critters — not the {skunkEmoji}!</p>}
       {Array.from({ length: 6 }, (_, i) => {
         const here = at?.hole === i;
         const hit = here && bonked === at.n;
         return (
-          <button key={i} type="button" className="kg-hole" onPointerDown={() => tap(i)} aria-label={here ? (at.skunk ? 'Skunk' : 'Critter!') : 'Hole'}>
+          <button key={i} type="button" className="kg-hole" {...onPress(() => tap(i))} aria-label={here ? (at.skunk ? 'Skunk' : 'Critter!') : 'Hole'}>
             {here && <span key={at.n} className={`kg-critter ${hit ? 'hit' : ''}`} style={{ animationDuration: hit ? undefined : `${speed}ms` }}>{hit ? (at.skunk ? '💨' : '😵') : at.emoji}</span>}
           </button>
         );
@@ -296,7 +298,7 @@ function CopyMe({ muted, onScore, big }) {
       <p className="kg-copy-tip">{mode === 'watch' ? (big ? `👀 Watch ${seq.length}…` : '👀 Watch…') : mode === 'you' ? '👉 Your turn!' : mode === 'oops' ? '🙈 Oops! Watch again' : mode === 'next' ? '⭐ Nice! One more…' : '🎉'}</p>
       <div className="kg-pads">
         {PADS.map(([color], p) => (
-          <button key={p} type="button" className={`kg-pad ${lit === p ? 'lit' : ''}`} style={{ '--pad': color }} onPointerDown={() => tap(p)} aria-label={`Pad ${p + 1}`} />
+          <button key={p} type="button" className={`kg-pad ${lit === p ? 'lit' : ''}`} style={{ '--pad': color }} {...onPress(() => tap(p))} aria-label={`Pad ${p + 1}`} />
         ))}
       </div>
     </div>

@@ -1,0 +1,10 @@
+{
+  "name": "Chore Chart",
+  "short_name": "Chores",
+  "start_url": "/kids",
+  "scope": "/kids",
+  "display": "standalone",
+  "background_color": "#bfe3ff",
+  "theme_color": "#2f80ed",
+  "icons": [{ "src": "/kids-icon.png", "sizes": "180x180", "type": "image/png" }]
+}
