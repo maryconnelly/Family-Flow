@@ -1182,3 +1182,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .register.resized th, .register.resized td { overflow: hidden; }
 .register.resized td.flag-cell { width: auto; }
 .register.resized input.plain, .register.resized select.plain, .register.resized input[type='date'], .register.resized input.amount { width: 100%; max-width: none; min-width: 0; }
+/* Resizable plan columns (headings are already sticky, which positions the handles) */
+.budget-table.resized { table-layout: fixed; }
+.budget-table.resized td, .budget-table.resized th { overflow: hidden; text-overflow: ellipsis; }
+.budget-table.resized thead th { width: auto; }
+.budget-table.resized thead th { overflow: visible; }
+.budget-table thead th:hover .col-resize::after { background: var(--border); }
+.budget-table.resized input.amount { max-width: calc(100% - 34px); }
+.budget-table .col-resize { right: 0; }

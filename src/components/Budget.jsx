@@ -20,25 +20,36 @@ const PAGE = 100;
 // Resizable columns for the account register. Widths are remembered in this browser. The first drag fixes every
 // column at its current width, so nothing else jumps; double-clicking any handle goes back to automatic widths.
 const REGISTER_COLS = ['flag', 'date', 'account', 'payee', 'category', 'memo', 'outflow', 'inflow', 'status', 'actions'];
-const COLS_KEY = 'budget-register-cols';
-function useColumnWidths(tableRef) {
+const PLAN_COLS = ['category', 'assigned', 'activity', 'available'];
+// With `fill`, that column has no set width: the table stays as wide as its panel and the fill column takes what's
+// left. Dragging the fill column's own edge trades space with the column after it.
+function useColumnWidths(tableRef, cols, storageKey, { fill = null } = {}) {
+  const sized = cols.filter((c) => c !== fill);
   const [widths, setWidths] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(COLS_KEY)) || null; } catch { return null; }
+    try {
+      const w = JSON.parse(localStorage.getItem(storageKey));
+      return w && sized.every((c) => typeof w[c] === 'number') ? w : null;
+    } catch { return null; }
   });
   const save = (w) => {
     setWidths(w);
-    try { if (w) localStorage.setItem(COLS_KEY, JSON.stringify(w)); else localStorage.removeItem(COLS_KEY); } catch { /* not saved; fine */ }
+    try { if (w) localStorage.setItem(storageKey, JSON.stringify(w)); else localStorage.removeItem(storageKey); } catch { /* not saved; fine */ }
   };
   const startResize = (col, e) => {
     e.preventDefault();
     e.stopPropagation();
-    const ths = [...tableRef.current.querySelectorAll('thead th')];
-    const start = widths || Object.fromEntries(REGISTER_COLS.map((c, i) => [c, Math.round(ths[i].getBoundingClientRect().width)]));
+    const table = tableRef.current;
+    const ths = [...table.querySelectorAll('thead th')];
+    const start = widths || Object.fromEntries(sized.map((c) => [c, Math.round(ths[cols.indexOf(c)].getBoundingClientRect().width)]));
+    const target = col === fill ? cols[cols.indexOf(col) + 1] : col;
+    const sign = col === fill ? -1 : 1;
+    // Keep at least 140px for the fill column.
+    const room = fill ? table.getBoundingClientRect().width - 140 - sized.filter((c) => c !== target).reduce((n, c) => n + start[c], 0) : Infinity;
     const x0 = e.clientX;
-    const w0 = start[col];
+    const w0 = start[target];
     let latest = start;
     const move = (ev) => {
-      latest = { ...start, [col]: Math.max(32, Math.round(w0 + ev.clientX - x0)) };
+      latest = { ...start, [target]: Math.max(32, Math.min(room, Math.round(w0 + sign * (ev.clientX - x0)))) };
       setWidths(latest);
     };
     const up = () => {
@@ -57,7 +68,10 @@ function useColumnWidths(tableRef) {
       title="Drag to resize · double-click to reset" onPointerDown={(e) => startResize(col, e)} onDoubleClick={() => save(null)}
       onClick={(e) => e.stopPropagation()} />
   );
-  return { widths, handle };
+  // Props for the <table>: fixed widths once any column has been dragged.
+  const tableProps = widths && !fill ? { style: { width: cols.reduce((n, c) => n + widths[c], 0) } } : {};
+  const colgroup = widths && <colgroup>{cols.map((c) => <col key={c} style={c === fill ? undefined : { width: widths[c] }} />)}</colgroup>;
+  return { widths, handle, tableProps, colgroup };
 }
 
 // Soonest "fund by" date first; categories without one keep their order after the dated ones.
@@ -639,6 +653,8 @@ function MonthSummary({ budget, balances, accounts, goToAccounts }) {
 
 function Plan({ state, update, month, budget, balances, goToAccounts, creating, setCreating, onlyOverspent, setOnlyOverspent }) {
   const { budgetGroups: groups, budgetCategories: categories } = state;
+  const planRef = useRef(null);
+  const planCols = useColumnWidths(planRef, PLAN_COLS, 'budget-plan-cols', { fill: 'category' });
   const [selectedId, setSelectedIdRaw] = useState(null);
   // Picking a category (or closing its panel) also leaves "new category" mode.
   const setSelectedId = (id) => { setSelectedIdRaw(id); setCreating(false); };
@@ -799,9 +815,13 @@ function Plan({ state, update, month, budget, balances, goToAccounts, creating, 
     <section className="split wide-main">
       <div className="panel main budget-panel">
         <div className="table-scroll">
-          <table className="budget-table">
+          <table className={`budget-table ${planCols.widths ? 'resized' : ''}`} ref={planRef} {...planCols.tableProps}>
+            {planCols.colgroup}
             <thead>
-              <tr><th>Category</th><th>Assigned</th><th>Activity</th><th>Available</th></tr>
+              <tr>
+                <th>Category{planCols.handle('category')}</th><th>Assigned{planCols.handle('assigned')}</th>
+                <th>Activity{planCols.handle('activity')}</th><th>Available{planCols.handle('available')}</th>
+              </tr>
             </thead>
             {onlyOverspent && (
               <tbody>
@@ -1612,7 +1632,7 @@ function Accounts({ state, update, balances }) {
   const [limit, setLimit] = useState(PAGE);
   const [onlyFlagged, setOnlyFlagged] = useState(false);
   const registerRef = useRef(null);
-  const { widths: colWidths, handle: colHandle } = useColumnWidths(registerRef);
+  const { widths: colWidths, handle: colHandle } = useColumnWidths(registerRef, REGISTER_COLS, 'budget-register-cols');
   // Hiding reconciled transactions applies to every account (and All accounts), and is remembered in this browser.
   const [hideReconciled, setHideReconciled] = useState(() => {
     try { return localStorage.getItem('budget-hide-reconciled') === '1'; } catch { return false; }
