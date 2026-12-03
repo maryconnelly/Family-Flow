@@ -1070,6 +1070,8 @@ img.km-tile-pic { width: 48px; height: 48px; border-radius: 12px; }
 .km-tv-tick { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: none; padding: 0; text-align: left; font: inherit; font-size: 1.2rem; font-weight: 600; color: inherit; cursor: pointer; }
 .km-tv-tick:disabled { cursor: default; }
 .km-tv-free { background: linear-gradient(135deg, #d6ffd9, #a8f0b0); color: #14532d; border-radius: 18px; padding: 16px; font-size: 1.4rem; font-weight: 800; text-align: center; animation: km-star-pop 0.5s cubic-bezier(.3,1.7,.5,1) both; }
+.km-tv-closed { background: linear-gradient(135deg, #2b3a67, #4b3f8f); color: #fff; border-radius: 18px; padding: 16px; font-size: 1.3rem; font-weight: 800; text-align: center; margin-bottom: 10px; }
+.km-tv-deadline { margin: 0 0 8px; font-weight: 700; color: #8a5a00; }
 .km-tv-or { flex-basis: 100%; margin: 4px 0 0; font-weight: 700; font-size: 1.1rem; }
 
 /* Kids-only chore chart (/kids) */

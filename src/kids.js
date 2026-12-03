@@ -117,8 +117,18 @@ export function starBalance(state, kidId) {
 
 /* ---------- TV time ---------- */
 
-// What TV costs: `stars` buys `minutes` (set by a grown-up in Stars & rewards).
-export const tvPrice = (state) => ({ stars: 1, minutes: 30, ...(((state.choreSettings || [])[0] || {}).tv || {}) });
+// What TV costs: `stars` buys `minutes` (set by a grown-up in Stars & rewards). Screen time can only start before
+// `lastStart`, and has to be over by `screensOff`.
+export const tvPrice = (state) => ({ stars: 1, minutes: 30, lastStart: '19:00', screensOff: '19:30', ...(((state.choreSettings || [])[0] || {}).tv || {}) });
+
+// Whether screen time can still start today, and how many minutes are left before screens go off.
+export function screenWindow(state, now = new Date()) {
+  const { lastStart, screensOff } = tvPrice(state);
+  const closed = Boolean(lastStart) && now >= deadlineToday(lastStart, now);
+  const off = screensOff && deadlineToday(screensOff, now);
+  const minutesLeft = off ? Math.max(0, Math.floor((off - now) / 60000)) : Infinity;
+  return { closed: closed || minutesLeft <= 0, minutesLeft, screensOff };
+}
 export const fmtMinutes = (m) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m / 60} hour${m === 60 ? '' : 's'}`);
 
 // Screen time rules: every chore from the parts of the day that have started must be done (stars can't skip those).
@@ -136,7 +146,8 @@ export function screenStatus(state, kidId, dateKey, checked = checkedSet(state))
   const ticks = new Set((state.screenChecks || []).filter((t) => t.kidId === kidId && t.date === dateKey && t.section === section).map((t) => t.item));
   const extras = screenExtras(state).map((item) => ({ item, done: ticks.has(item) }));
   const choresDone = chores.every((x) => x.done);
-  return { section, chores, extras, choresDone, free: choresDone && extras.every((x) => x.done) };
+  const { closed } = screenWindow(state);
+  return { section, chores, extras, choresDone, closed, free: !closed && choresDone && extras.every((x) => x.done) };
 }
 
 export function setScreenExtra(update, kidId, dateKey, section, item, done) {
