@@ -1,3 +1,4 @@
+import { safeEmoji } from '../compat.js';
 import { useRef, useState } from 'react';
 import { splitPicture } from '../kids.js';
 
@@ -85,7 +86,7 @@ function resizeImage(file, size = 256) {
 export function ChorePic({ chore, className = '', fallback = '' }) {
   if (chore.image) return <img className={`chore-photo ${className}`} src={chore.image} alt="" draggable={false} />;
   const { picture } = splitPicture(chore.name);
-  return picture || fallback ? <span className={className}>{picture || fallback}</span> : null;
+  return picture || fallback ? <span className={className}>{safeEmoji(picture || fallback)}</span> : null;
 }
 
 // Puts `emoji` at the start of a chore name in place of any picture already there.

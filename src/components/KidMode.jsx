@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { todayKey } from '../dates.js';
 import { newId } from '../store.js';
 import { confetti, play } from '../celebrate.js';
+import { PRESS_EVENTS, onHold } from '../compat.js';
 import KidScene, { usePhase } from './KidScenes.jsx';
 import { ChorePic } from './ChorePicture.jsx';
 import RewardGame from './KidGames.jsx';
@@ -26,7 +27,7 @@ function HoldToExit({ onExit }) {
   };
   useEffect(() => () => clearTimeout(timer.current), []);
   return (
-    <button type="button" className={`km-exit ${holding ? 'holding' : ''}`} onPointerDown={start} onPointerUp={cancel} onPointerLeave={cancel}
+    <button type="button" className={`km-exit ${holding ? 'holding' : ''}`} {...onHold(start, cancel)}
       onContextMenu={(e) => e.preventDefault()} onKeyDown={(e) => e.key === 'Enter' && onExit()} title="Grown-ups: press and hold to leave kid mode">
       <span className="km-exit-fill" />🔒 Hold to exit
     </button>
@@ -288,7 +289,7 @@ function GoalBar({ state, kid, available, onShop }) {
   );
 }
 
-function StarsBody({ state, update, kid, today, section, due, checked, muted, available, openShop, onSectionDone }) {
+function StarsBody({ state, update, kid, today, section, due, checked, muted, available, openShop, onSectionDone, extras }) {
   const [focusId, setFocusId] = useState(null);
   const [float, setFloat] = useState(null); // "+2 ⭐" bubble
   const doneBtn = useRef(null);
@@ -333,6 +334,9 @@ function StarsBody({ state, update, kid, today, section, due, checked, muted, av
 
       {float && <span key={float.id} className="km-float" onAnimationEnd={() => setFloat(null)}>{float.text}</span>}
 
+      {/* Sideways on a tablet: the chore card on the left, everything else on the right. Upright, the wrappers vanish. */}
+      <div className="km-cols">
+      <div className="km-col-main">
       {!current ? (
         <div className="km-card km-alldone">
           <div className="km-big-emoji">🏆</div>
@@ -371,7 +375,9 @@ function StarsBody({ state, update, kid, today, section, due, checked, muted, av
           )}
         </div>
       )}
+      </div>
 
+      <div className="km-col-side">
       {left.length > 1 && (
         <div className="km-choose">
           <span className="km-label">Or pick a different one:</span>
@@ -408,6 +414,9 @@ function StarsBody({ state, update, kid, today, section, due, checked, muted, av
       )}
 
       <GoalBar state={state} kid={kid} available={available} onShop={openShop} />
+      {extras}
+      </div>
+      </div>
     </>
   );
 }
@@ -489,10 +498,10 @@ function KidSwitcher({ kids, kid, onSwitch }) {
   useEffect(() => {
     if (!open) return;
     const close = (e) => (e.type === 'keydown' ? e.key === 'Escape' : !box.current?.contains(e.target)) && setOpen(false);
-    document.addEventListener('pointerdown', close);
+    PRESS_EVENTS.forEach((ev) => document.addEventListener(ev, close));
     document.addEventListener('keydown', close);
     return () => {
-      document.removeEventListener('pointerdown', close);
+      PRESS_EVENTS.forEach((ev) => document.removeEventListener(ev, close));
       document.removeEventListener('keydown', close);
     };
   }, [open]);
@@ -565,6 +574,14 @@ export default function KidMode({ state, update, kid, onExit, onSwitch }) {
   const patchKid = (p) => update('kids', (ks) => ks.map((k) => (k.id === kid.id ? { ...k, ...p } : k)));
   const sectionLeft = (id) => choresDue(state.chores, kid.id, today, id).filter((c) => !checked.has(checkKey(c.id, today))).length;
 
+  const extras = (
+    <>
+      <TvButton state={state} kid={kid} today={today} checked={checked} onOpen={() => setSheet('tv')} />
+      <FamilyGoal state={state} />
+      {next && <p className="km-unlock">{next.at - days} more great day{next.at - days === 1 ? '' : 's'} to unlock {next.label}</p>}
+    </>
+  );
+
   return (
     <div className={`km theme-${kid.theme || 'sky'} km-${style}`}>
       <KidScene theme={kid.theme || 'sky'} phase={phase} />
@@ -595,13 +612,11 @@ export default function KidMode({ state, update, kid, onExit, onSwitch }) {
           <div className="km-card km-alldone"><div className="km-big-emoji">😎</div><h2>Nothing to do right now!</h2></div>
         ) : style === 'stars' ? (
           <StarsBody key={`${kid.id}-${section}`} state={state} update={update} kid={kid} today={today} section={section} due={due} checked={checked} muted={muted}
-            available={available} openShop={() => setSheet('shop')} onSectionDone={onSectionDone} />
+            available={available} openShop={() => setSheet('shop')} onSectionDone={onSectionDone} extras={extras} />
         ) : (
           <StickersBody state={state} update={update} kid={kid} today={today} due={due} checked={checked} muted={muted} onSectionDone={onSectionDone} />
         )}
-        <TvButton state={state} kid={kid} today={today} checked={checked} onOpen={() => setSheet('tv')} />
-        <FamilyGoal state={state} />
-        {next && <p className="km-unlock">{next.at - days} more great day{next.at - days === 1 ? '' : 's'} to unlock {next.label}</p>}
+        {!(due.length > 0 && style === 'stars') && extras}
       </main>
 
       {sheet && <div className="km-scrim" onClick={() => setSheet(null)} />}
