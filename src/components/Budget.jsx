@@ -17,6 +17,63 @@ const ACCOUNT_TYPES = [
 ];
 const PAGE = 100;
 
+// Resizable columns for the account register. Widths are remembered in this browser. The first drag fixes every
+// column at its current width, so nothing else jumps; double-clicking any handle goes back to automatic widths.
+const REGISTER_COLS = ['flag', 'date', 'account', 'payee', 'category', 'memo', 'outflow', 'inflow', 'status', 'actions'];
+const PLAN_COLS = ['category', 'assigned', 'activity', 'available'];
+// With `fill`, that column has no set width: the table stays as wide as its panel and the fill column takes what's
+// left. Dragging the fill column's own edge trades space with the column after it.
+function useColumnWidths(tableRef, cols, storageKey, { fill = null } = {}) {
+  const sized = cols.filter((c) => c !== fill);
+  const [widths, setWidths] = useState(() => {
+    try {
+      const w = JSON.parse(localStorage.getItem(storageKey));
+      return w && sized.every((c) => typeof w[c] === 'number') ? w : null;
+    } catch { return null; }
+  });
+  const save = (w) => {
+    setWidths(w);
+    try { if (w) localStorage.setItem(storageKey, JSON.stringify(w)); else localStorage.removeItem(storageKey); } catch { /* not saved; fine */ }
+  };
+  const startResize = (col, e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const table = tableRef.current;
+    const ths = [...table.querySelectorAll('thead th')];
+    const start = widths || Object.fromEntries(sized.map((c) => [c, Math.round(ths[cols.indexOf(c)].getBoundingClientRect().width)]));
+    const target = col === fill ? cols[cols.indexOf(col) + 1] : col;
+    const sign = col === fill ? -1 : 1;
+    // Keep at least 140px for the fill column.
+    const room = fill ? table.getBoundingClientRect().width - 140 - sized.filter((c) => c !== target).reduce((n, c) => n + start[c], 0) : Infinity;
+    const x0 = e.clientX;
+    const w0 = start[target];
+    let latest = start;
+    const move = (ev) => {
+      latest = { ...start, [target]: Math.max(32, Math.min(room, Math.round(w0 + sign * (ev.clientX - x0)))) };
+      setWidths(latest);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('col-resizing');
+      save(latest);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    document.body.classList.add('col-resizing');
+    setWidths(start);
+  };
+  const handle = (col) => (
+    <span className="col-resize" role="separator" aria-orientation="vertical" aria-label="Drag to resize column; double-click to reset"
+      title="Drag to resize · double-click to reset" onPointerDown={(e) => startResize(col, e)} onDoubleClick={() => save(null)}
+      onClick={(e) => e.stopPropagation()} />
+  );
+  // Props for the <table>: fixed widths once any column has been dragged.
+  const tableProps = widths && !fill ? { style: { width: cols.reduce((n, c) => n + widths[c], 0) } } : {};
+  const colgroup = widths && <colgroup>{cols.map((c) => <col key={c} style={c === fill ? undefined : { width: widths[c] }} />)}</colgroup>;
+  return { widths, handle, tableProps, colgroup };
+}
+
 // Soonest "fund by" date first; categories without one keep their order after the dated ones.
 function byFundDate(cats, month) {
   const due = new Map(cats.map((c) => [c.id, targetDueDate(c, month)]));
@@ -596,6 +653,8 @@ function MonthSummary({ budget, balances, accounts, goToAccounts }) {
 
 function Plan({ state, update, month, budget, balances, goToAccounts, creating, setCreating, onlyOverspent, setOnlyOverspent }) {
   const { budgetGroups: groups, budgetCategories: categories } = state;
+  const planRef = useRef(null);
+  const planCols = useColumnWidths(planRef, PLAN_COLS, 'budget-plan-cols', { fill: 'category' });
   const [selectedId, setSelectedIdRaw] = useState(null);
   // Picking a category (or closing its panel) also leaves "new category" mode.
   const setSelectedId = (id) => { setSelectedIdRaw(id); setCreating(false); };
@@ -756,9 +815,13 @@ function Plan({ state, update, month, budget, balances, goToAccounts, creating, 
     <section className="split wide-main">
       <div className="panel main budget-panel">
         <div className="table-scroll">
-          <table className="budget-table">
+          <table className={`budget-table ${planCols.widths ? 'resized' : ''}`} ref={planRef} {...planCols.tableProps}>
+            {planCols.colgroup}
             <thead>
-              <tr><th>Category</th><th>Assigned</th><th>Activity</th><th>Available</th></tr>
+              <tr>
+                <th>Category{planCols.handle('category')}</th><th>Assigned{planCols.handle('assigned')}</th>
+                <th>Activity{planCols.handle('activity')}</th><th>Available{planCols.handle('available')}</th>
+              </tr>
             </thead>
             {onlyOverspent && (
               <tbody>
@@ -1568,6 +1631,18 @@ function Accounts({ state, update, balances }) {
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [onlyFlagged, setOnlyFlagged] = useState(false);
+  const registerRef = useRef(null);
+  const { widths: colWidths, handle: colHandle } = useColumnWidths(registerRef, REGISTER_COLS, 'budget-register-cols');
+  // Hiding reconciled transactions applies to every account (and All accounts), and is remembered in this browser.
+  const [hideReconciled, setHideReconciled] = useState(() => {
+    try { return localStorage.getItem('budget-hide-reconciled') === '1'; } catch { return false; }
+  });
+  const toggleHideReconciled = () => {
+    setHideReconciled(!hideReconciled);
+    try { localStorage.setItem('budget-hide-reconciled', hideReconciled ? '0' : '1'); } catch { /* not saved; fine */ }
+  };
+  // Reconciled in the account being looked at (in All accounts, the account it's listed under), same as its 🔒.
+  const isReconciled = (t) => !t.pending && Boolean(t.reconciledIn?.includes(view || t.accountId));
   const account = accounts.find((a) => a.id === view);
   const dupOf = findDuplicates(txns);
   const total = accounts.reduce((s, a) => s + balances[a.id], 0);
@@ -1610,6 +1685,7 @@ function Accounts({ state, update, balances }) {
     .filter((t) => !view || t.accountId === view || t.transferAccountId === view)
     .filter((t) => !q || searchText(t).some((s) => s?.toLowerCase().includes(q)) || amountMatch(t))
     .filter((t) => !onlyFlagged || t.flagged || dupOf.has(t.id))
+    .filter((t) => !hideReconciled || !isReconciled(t))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   // Every payee used before, most recent first (one spelling per name, the latest).
   const payees = [];
@@ -1688,6 +1764,15 @@ function Accounts({ state, update, balances }) {
                     title="Show only flagged transactions and possible duplicates">⚑ Flagged & duplicates ({n})</button>
                 );
               })()}
+              {(() => {
+                const n = txns.filter((t) => (!view || t.accountId === view || t.transferAccountId === view) && isReconciled(t)).length;
+                return (n > 0 || hideReconciled) && (
+                  <button className={`btn flag-filter ${hideReconciled ? 'on' : ''}`} onClick={toggleHideReconciled} aria-pressed={hideReconciled}
+                    title={hideReconciled ? 'Show reconciled transactions again (all accounts)' : 'Hide transactions already reconciled with the bank (all accounts)'}>
+                    🔒 {hideReconciled ? `Reconciled hidden (${n})` : `Hide reconciled (${n})`}
+                  </button>
+                );
+              })()}
               <input className="search txn-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search payee, category, $…" aria-label="Search transactions" />
             </div>
 
@@ -1699,10 +1784,12 @@ function Accounts({ state, update, balances }) {
             <RecurringList state={state} update={update} view={view} />
 
             {shown.length === 0 ? (
-              <p className="empty">{onlyFlagged ? 'Nothing flagged and no possible duplicates.' : q ? 'No matching transactions.' : 'No transactions yet.'}</p>
+              <p className="empty">{onlyFlagged ? 'Nothing flagged and no possible duplicates.' : q ? 'No matching transactions.' : hideReconciled && txns.some((t) => (!view || t.accountId === view || t.transferAccountId === view)) ? 'Everything here is reconciled. Tap “Reconciled hidden” to see it.' : 'No transactions yet.'}</p>
             ) : (
               <div className="table-scroll">
-                <table className="register">
+                <table className={`register ${colWidths ? 'resized' : ''}`} ref={registerRef}
+                  style={colWidths ? { width: REGISTER_COLS.reduce((n, c) => n + colWidths[c], 0) } : undefined}>
+                  {colWidths && <colgroup>{REGISTER_COLS.map((c) => <col key={c} style={{ width: colWidths[c] }} />)}</colgroup>}
                   <thead>
                     <tr>
                       <th className="flag-cell">
@@ -1715,8 +1802,12 @@ function Accounts({ state, update, balances }) {
                               onClick={() => update('budgetTransactions', (ts) => ts.map((t) => (ids.has(t.id) ? { ...t, flagged: !all } : t)))}>⚑</button>
                           );
                         })()}
-                      </th><th>Date</th><th>Account</th><th>Payee</th><th>Category</th><th>Memo</th>
-                      <th className="num">Outflow</th><th className="num">Inflow</th><th>Status</th><th />
+                        {colHandle('flag')}
+                      </th>
+                      <th>Date{colHandle('date')}</th><th>Account{colHandle('account')}</th><th>Payee{colHandle('payee')}</th>
+                      <th>Category{colHandle('category')}</th><th>Memo{colHandle('memo')}</th>
+                      <th className="num">Outflow{colHandle('outflow')}</th><th className="num">Inflow{colHandle('inflow')}</th>
+                      <th>Status{colHandle('status')}</th><th>{colHandle('actions')}</th>
                     </tr>
                   </thead>
                   <tbody>

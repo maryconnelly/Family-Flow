@@ -434,7 +434,8 @@ input.amount.boxed { border-color: var(--border); background: var(--surface); }
 .add-txn .money-in { width: 100px; text-align: right; }
 .register { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .register th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; padding: 6px 4px; border-bottom: 1px solid var(--border); }
-.register th.num { text-align: right; }
+.register th, .register th.num, .register td { text-align: left; }
+.register input.amount { text-align: left; }
 .register td { padding: 1px 2px; border-bottom: 1px solid var(--surface-2); }
 .register tr:hover .icon-btn.subtle { opacity: 1; }
 .register input.plain, .register select.plain { width: 100%; }
@@ -499,7 +500,7 @@ input.amount.boxed { border-color: var(--border); background: var(--surface); }
 .split-toggle:disabled { cursor: default; opacity: 0.5; }
 .register tr.has-split td { border-bottom-color: transparent; }
 .register tr.split-line td { background: var(--surface-2); }
-.register tr.split-line .split-mark { text-align: right; color: var(--muted); padding-right: 8px; }
+.register tr.split-line .split-mark { text-align: left; color: var(--muted); padding-left: 8px; }
 .register tr.split-foot td { padding: 4px 6px; font-size: 0.85rem; }
 .split-left { margin-left: 12px; color: var(--warn); }
 .add-split { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; }
@@ -1169,3 +1170,23 @@ img.km-tile-pic { width: 48px; height: 48px; border-radius: 12px; }
   .kids-home h1 { font-size: 2.4rem; }
   .kids-home-avatar { font-size: 96px; }
 }
+
+/* Resizable register columns */
+.register th { position: relative; }
+.col-resize { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 2; touch-action: none; }
+.col-resize::after { content: ''; position: absolute; top: 20%; bottom: 20%; left: 3px; width: 2px; border-radius: 1px; background: transparent; }
+.register th:hover .col-resize::after, .col-resizing .col-resize::after { background: var(--border); }
+.col-resize:hover::after { background: var(--accent) !important; }
+body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none; }
+.register.resized { table-layout: fixed; }
+.register.resized th, .register.resized td { overflow: hidden; }
+.register.resized td.flag-cell { width: auto; }
+.register.resized input.plain, .register.resized select.plain, .register.resized input[type='date'], .register.resized input.amount { width: 100%; max-width: none; min-width: 0; }
+/* Resizable plan columns (headings are already sticky, which positions the handles) */
+.budget-table.resized { table-layout: fixed; }
+.budget-table.resized td, .budget-table.resized th { overflow: hidden; text-overflow: ellipsis; }
+.budget-table.resized thead th { width: auto; }
+.budget-table.resized thead th { overflow: visible; }
+.budget-table thead th:hover .col-resize::after { background: var(--border); }
+.budget-table.resized input.amount { max-width: calc(100% - 34px); }
+.budget-table .col-resize { right: 0; }
