@@ -8,7 +8,7 @@ import { ChorePic } from './ChorePicture.jsx';
 import RewardGame from './KidGames.jsx';
 import {
   AVATARS, SECTIONS, THEMES, checkKey, deadlineToday, fmtDeadline, checkedSet, choresDue, currentSection, doneDays, familyProgress, kidStyle, nextUnlock,
-  earnsBySection, fmtMinutes, gameLevel, requestReward, requestTv, screenStatus, setScreenExtra, tvPrice, tvToday, setChoreDone, splitPicture, starBalance, starsFor, stepsDone, stickerFor, streakInfo, unlocked, weekChart,
+  earnsBySection, fmtMinutes, gameLevel, requestReward, requestTv, screenStatus, screenWindow, setScreenExtra, tvPrice, tvToday, setChoreDone, splitPicture, starBalance, starsFor, stepsDone, stickerFor, streakInfo, unlocked, weekChart,
 } from '../kids.js';
 
 const WEEK_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -197,13 +197,24 @@ function Shop({ state, update, kid, available, onClose, muted }) {
   );
 }
 
+// Re-render once a minute, so the screen time card closes on time even if nothing else changes.
+function useMinuteTick() {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
+}
+
 // "Want screen time?": chores so far come first (no skipping). Then tidying up makes it free, or stars buy it (a grown-up approves).
 function TvButton({ state, kid, today, checked, onOpen }) {
+  useMinuteTick();
   const st = screenStatus(state, kid.id, today, checked);
   const left = st.chores.filter((x) => !x.done).length;
-  const sub = left ? `${left} chore${left === 1 ? '' : 's'} to finish first` : st.free ? "It's free! Tap here" : 'Tidy up for free, or use ⭐';
+  const sub = st.closed ? 'All done for today. See you tomorrow! 🌙'
+    : left ? `${left} chore${left === 1 ? '' : 's'} to finish first` : st.free ? "It's free! Tap here" : 'Tidy up for free, or use ⭐';
   return (
-    <button type="button" className={`km-tv-btn ${left === 0 ? 'ready' : ''}`} onClick={onOpen}>
+    <button type="button" className={`km-tv-btn ${left === 0 && !st.closed ? 'ready' : ''}`} onClick={onOpen}>
       <span className="km-tv-icon">📺</span>
       <span className="km-tv-text"><strong>Want screen time?</strong><small>{sub}</small></span>
     </button>
@@ -211,11 +222,17 @@ function TvButton({ state, kid, today, checked, onOpen }) {
 }
 
 function TvSheet({ state, update, kid, today, checked, available, muted, onClose }) {
+  useMinuteTick();
   const st = screenStatus(state, kid.id, today, checked);
   const left = st.chores.filter((x) => !x.done);
   const price = tvPrice(state);
   const usesStars = kidStyle(kid) === 'stars';
   const { approved, pending } = tvToday(state, kid.id, today);
+  const win = screenWindow(state);
+  const offAt = fmtDeadline(win.screensOff);
+  const lastAt = fmtDeadline(price.lastStart);
+  // Only blocks that are over before screens go off.
+  const blocks = [1, 2, 3].filter((n) => price.minutes * n <= win.minutesLeft);
   const buy = (blocks) => { requestTv(state, update, kid.id, today, blocks); play('coin', muted); confetti({ pieces: 30 }); };
   const tick = (item, done) => {
     setScreenExtra(update, kid.id, today, st.section, item, done);
@@ -225,6 +242,13 @@ function TvSheet({ state, update, kid, today, checked, available, muted, onClose
     <div className="km-sheet km-tv" role="dialog" aria-label="Want screen time?">
       <div className="km-sheet-head"><h2>📺 Want screen time?</h2>{usesStars && <span className="km-stars-big">⭐ {available}</span>}<button className="km-close" onClick={onClose} aria-label="Close">✕</button></div>
 
+      {st.closed ? (
+        <>
+          <div className="km-tv-closed">🌙 Screen time is over for today.{offAt && ` Screens go off at ${offAt}.`}</div>
+          <p className="km-hint">{lastAt ? `Screen time has to start before ${lastAt}.` : ''} Your stars are saved for tomorrow! ⭐</p>
+        </>
+      ) : (<>
+      {lastAt && <p className="km-tv-deadline">⏰ Screen time has to start before {lastAt}{offAt && ` (screens off at ${offAt})`}.</p>}
       <p className="km-tv-first">{left.length ? '1️⃣ First, finish your chores:' : `1️⃣ Chores so far: all done! ✓`}</p>
       {left.length > 0 && (
         <ul className="km-tv-list">
@@ -254,11 +278,12 @@ function TvSheet({ state, update, kid, today, checked, available, muted, onClose
       {!st.choresDone ? (
         <p className="km-hint">🔒 Stars can't skip chores. Finish them first!</p>
       ) : st.free ? (
-        <div className="km-tv-free">🎉 Screen time is free! Go tell a grown-up.</div>
+        <div className="km-tv-free">🎉 Screen time is free{offAt ? ` until ${offAt}` : ''}! Go tell a grown-up.</div>
       ) : usesStars ? (
         <div className="km-tv-buy">
           <p className="km-tv-or">Don't want to tidy up? Use your stars:</p>
-          {[1, 2, 3].map((n) => {
+          {blocks.length === 0 && <p className="km-hint">Not enough time before screens go off. Tidying up is free!</p>}
+          {blocks.map((n) => {
             const cost = price.stars * n;
             return (
               <button key={n} type="button" className="km-btn" disabled={available < cost} onClick={() => buy(n)}>
@@ -266,9 +291,10 @@ function TvSheet({ state, update, kid, today, checked, available, muted, onClose
               </button>
             );
           })}
-          {available < price.stars && <p className="km-hint">Not enough stars. Tidying up is free!</p>}
+          {blocks.length > 0 && available < price.stars && <p className="km-hint">Not enough stars. Tidying up is free!</p>}
         </div>
       ) : null}
+      </>)}
     </div>
   );
 }

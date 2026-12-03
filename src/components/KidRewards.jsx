@@ -3,6 +3,25 @@ import { newId } from '../store.js';
 import { toKey } from '../dates.js';
 import { choreStart, familyProgress, kidStyle, screenExtras, starBalance, tvPrice } from '../kids.js';
 
+// A number box that can be cleared while typing. The number is saved when you leave the box (or press Enter);
+// if it's left empty or below `min`, it goes back to what it was (or, with `emptyValue`, empty means that).
+function NumberField({ value, min = 0, emptyValue, onCommit, ...props }) {
+  const [draft, setDraft] = useState(null); // null = not editing, show the saved value
+  const commit = () => {
+    if (draft === null) return;
+    if (draft === '' && emptyValue !== undefined) { if (emptyValue !== value) onCommit(emptyValue); setDraft(null); return; }
+    const n = Math.round(Number(draft));
+    if (draft !== '' && Number.isFinite(n) && n >= min && n !== value) onCommit(n);
+    setDraft(null);
+  };
+  return (
+    <input {...props} inputMode="numeric" value={draft ?? (value ?? '')}
+      onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ''))}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(null); e.currentTarget.blur(); } }} />
+  );
+}
+
 // The grown-up side of stars: approve reward requests, keep the shop fresh, give bonus stars, set the family goal.
 export default function KidRewards({ state, update }) {
   const { kids } = state;
@@ -77,8 +96,7 @@ export default function KidRewards({ state, update }) {
               <input className="plain reward-emoji" value={r.emoji} onChange={(e) => patchReward(r.id, { emoji: e.target.value })} aria-label="Reward emoji" />
               <input className="plain grow" value={r.name} onChange={(e) => patchReward(r.id, { name: e.target.value })} aria-label="Reward name" />
               <span className="muted">⭐</span>
-              <input className="plain reward-cost" inputMode="numeric" value={r.cost}
-                onChange={(e) => patchReward(r.id, { cost: Math.max(1, Math.round(Number(e.target.value)) || 1) })} aria-label={`Stars for ${r.name}`} />
+              <NumberField className="plain reward-cost" value={r.cost} min={1} onCommit={(n) => patchReward(r.id, { cost: n })} aria-label={`Stars for ${r.name}`} />
               <button className="icon-btn subtle" aria-label={`Remove ${r.name}`} title="Remove"
                 onClick={() => update('rewards', (rs) => rs.filter((x) => x.id !== r.id))}>×</button>
             </li>
@@ -97,7 +115,7 @@ export default function KidRewards({ state, update }) {
         <p className="hint">Each part of the day either kid finishes (every chore in Morning, After School or Evening) counts, so they're on the same team. Up to 42 a week with two kids.</p>
         <div className="family-goal-edit">
           <input className="grow" value={goal.reward} onChange={(e) => setGoal({ reward: e.target.value })} placeholder="e.g. 🍕 Pizza night" aria-label="Family goal reward" />
-          <input className="reward-cost" inputMode="numeric" value={goal.target || ''} onChange={(e) => setGoal({ target: Math.max(0, Math.round(Number(e.target.value)) || 0) })}
+          <NumberField className="reward-cost" value={goal.target || ''} min={0} emptyValue={0} onCommit={(n) => setGoal({ target: n })}
             placeholder="30" aria-label="Parts of the day needed" />
           <span className="muted">parts of the day</span>
         </div>
@@ -126,11 +144,18 @@ export default function KidRewards({ state, update }) {
         </form>
         <div className="family-goal-edit">
           <span className="muted">Or buy it:</span>
-          <input className="reward-cost" inputMode="numeric" value={tvPrice(state).stars} onChange={(e) => setTv({ stars: Math.max(1, Math.round(Number(e.target.value)) || 1) })} aria-label="Stars for screen time" />
+          <NumberField className="reward-cost" value={tvPrice(state).stars} min={1} onCommit={(n) => setTv({ stars: n })} aria-label="Stars for screen time" />
           <span className="muted">⭐ =</span>
-          <input className="reward-cost" inputMode="numeric" value={tvPrice(state).minutes} onChange={(e) => setTv({ minutes: Math.max(5, Math.round(Number(e.target.value)) || 30) })} aria-label="Minutes of screen time" />
+          <NumberField className="reward-cost" value={tvPrice(state).minutes} min={5} onCommit={(n) => setTv({ minutes: n })} aria-label="Minutes of screen time" />
           <span className="muted">minutes</span>
         </div>
+        <div className="family-goal-edit">
+          <span className="muted">Last start:</span>
+          <input type="time" value={tvPrice(state).lastStart} onChange={(e) => setTv({ lastStart: e.target.value })} aria-label="Screen time has to start before" />
+          <span className="muted">Screens off:</span>
+          <input type="time" value={tvPrice(state).screensOff} onChange={(e) => setTv({ screensOff: e.target.value })} aria-label="Screens off at" />
+        </div>
+        <p className="hint">After the last start time, kids can't earn or buy screen time, and stars only buy time that ends before screens go off.</p>
       </div>
 
       <div className="chart-start">
