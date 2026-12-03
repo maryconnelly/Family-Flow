@@ -2,12 +2,25 @@ import { addDays, fromKey, toKey } from './dates.js';
 import { occurrenceDates } from './repeat.js';
 
 // Everyone an event on the hub's own calendar can belong to, with their color (white text reads on all of them).
-export const FAMILY = [
+// These are placeholders; put your own family in .env.local (not committed), e.g.
+//   VITE_FAMILY='[{"id":"mom","name":"Mom","color":"#2e8b57"},{"id":"sam","name":"Sam","color":"#2f6fd0"}]'
+const DEFAULT_FAMILY = [
   { id: 'mom', name: 'Mom', color: '#2e8b57' }, // green
   { id: 'dad', name: 'Dad', color: '#d9661a' }, // orange
   { id: 'kid1', name: 'Kid 1', color: '#2f6fd0' }, // blue
   { id: 'kid2', name: 'Kid 2', color: '#d6457f' }, // pink
 ];
+
+function localFamily() {
+  try {
+    const list = JSON.parse(import.meta.env.VITE_FAMILY || 'null');
+    return Array.isArray(list) && list.length && list.every((m) => m && m.id && m.name && m.color) ? list : null;
+  } catch {
+    return null;
+  }
+}
+
+export const FAMILY = localFamily() || DEFAULT_FAMILY;
 
 export const memberOf = (id) => FAMILY.find((m) => m.id === id);
 
