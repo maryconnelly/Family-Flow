@@ -128,8 +128,8 @@ export default function KidRewards({ state, update }) {
       </div>
 
       <div>
-        <h3>📺 Screen time</h3>
-        <p className="hint">Every chore from the parts of the day so far has to be done first (stars can't skip those). Then these tidy-ups make screen time free; kids check them off once each part of the day. Or they can skip the tidy-ups and spend stars, which you approve here.</p>
+        <h3>📺 Watch a show</h3>
+        <p className="hint">Every chore from the parts of the day so far has to be done first (stars can't skip those). Then these tidy-ups make a show free; kids check them off once each part of the day. Or they can skip the tidy-ups and spend stars, which you approve here.</p>
         <ul className="reward-list">
           {screenExtras(state).map((item, i) => (
             <li key={i}>
@@ -144,18 +144,18 @@ export default function KidRewards({ state, update }) {
         </form>
         <div className="family-goal-edit">
           <span className="muted">Or buy it:</span>
-          <NumberField className="reward-cost" value={tvPrice(state).stars} min={1} onCommit={(n) => setTv({ stars: n })} aria-label="Stars for screen time" />
+          <NumberField className="reward-cost" value={tvPrice(state).stars} min={1} onCommit={(n) => setTv({ stars: n })} aria-label="Stars for a show" />
           <span className="muted">⭐ =</span>
-          <NumberField className="reward-cost" value={tvPrice(state).minutes} min={5} onCommit={(n) => setTv({ minutes: n })} aria-label="Minutes of screen time" />
+          <NumberField className="reward-cost" value={tvPrice(state).minutes} min={5} onCommit={(n) => setTv({ minutes: n })} aria-label="Minutes of shows" />
           <span className="muted">minutes</span>
         </div>
         <div className="family-goal-edit">
           <span className="muted">Last start:</span>
-          <input type="time" value={tvPrice(state).lastStart} onChange={(e) => setTv({ lastStart: e.target.value })} aria-label="Screen time has to start before" />
-          <span className="muted">Screens off:</span>
-          <input type="time" value={tvPrice(state).screensOff} onChange={(e) => setTv({ screensOff: e.target.value })} aria-label="Screens off at" />
+          <input type="time" value={tvPrice(state).lastStart} onChange={(e) => setTv({ lastStart: e.target.value })} aria-label="Shows have to start before" />
+          <span className="muted">TV off:</span>
+          <input type="time" value={tvPrice(state).screensOff} onChange={(e) => setTv({ screensOff: e.target.value })} aria-label="TV off at" />
         </div>
-        <p className="hint">After the last start time, kids can't earn or buy screen time, and stars only buy time that ends before screens go off.</p>
+        <p className="hint">After the last start time, kids can't earn or buy a show, and stars only buy shows that end before the TV goes off.</p>
       </div>
 
       <div className="chart-start">

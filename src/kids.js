@@ -165,7 +165,7 @@ export function tvToday(state, kidId, dateKey) {
 export function requestTv(state, update, kidId, dateKey, blocks) {
   const { stars, minutes } = tvPrice(state);
   const m = minutes * blocks;
-  update('starLedger', (ls) => [...(ls || []), { id: newId(), kidId, type: 'redeem', status: 'pending', tv: true, minutes: m, date: dateKey, amount: stars * blocks, label: `📺 ${fmtMinutes(m)} of screen time`, at: Date.now() }]);
+  update('starLedger', (ls) => [...(ls || []), { id: newId(), kidId, type: 'redeem', status: 'pending', tv: true, minutes: m, date: dateKey, amount: stars * blocks, label: `📺 ${fmtMinutes(m)} of shows`, at: Date.now() }]);
 }
 
 export function requestReward(update, kidId, reward) {
