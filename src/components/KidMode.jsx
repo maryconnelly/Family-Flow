@@ -209,7 +209,7 @@ function useMinuteTick() {
   }, []);
 }
 
-// "Want screen time?": chores so far come first (no skipping). Then tidying up makes it free, or stars buy it (a grown-up approves).
+// "Want to watch a show?": chores so far come first (no skipping). Then tidying up makes it free, or stars buy it (a grown-up approves).
 function TvButton({ state, kid, today, checked, onOpen }) {
   useMinuteTick();
   const st = screenStatus(state, kid.id, today, checked);
@@ -219,7 +219,7 @@ function TvButton({ state, kid, today, checked, onOpen }) {
   return (
     <button type="button" className={`km-tv-btn ${left === 0 && !st.closed ? 'ready' : ''}`} onClick={onOpen}>
       <span className="km-tv-icon">📺</span>
-      <span className="km-tv-text"><strong>Want screen time?</strong><small>{sub}</small></span>
+      <span className="km-tv-text"><strong>Want to watch a show?</strong><small>{sub}</small></span>
     </button>
   );
 }
@@ -242,16 +242,16 @@ function TvSheet({ state, update, kid, today, checked, available, muted, onClose
     if (done) { play('ding', muted); if (st.choresDone && st.extras.filter((x) => !x.done).length === 1) confetti({ big: true }); }
   };
   return (
-    <div className="km-sheet km-tv" role="dialog" aria-label="Want screen time?">
-      <div className="km-sheet-head"><h2>📺 Want screen time?</h2>{usesStars && <span className="km-stars-big">⭐ {available}</span>}<button className="km-close" onClick={onClose} aria-label="Close">✕</button></div>
+    <div className="km-sheet km-tv" role="dialog" aria-label="Want to watch a show?">
+      <div className="km-sheet-head"><h2>📺 Want to watch a show?</h2>{usesStars && <span className="km-stars-big">⭐ {available}</span>}<button className="km-close" onClick={onClose} aria-label="Close">✕</button></div>
 
       {st.closed ? (
         <>
-          <div className="km-tv-closed">🌙 Screen time is over for today.{offAt && ` Screens go off at ${offAt}.`}</div>
-          <p className="km-hint">{lastAt ? `Screen time has to start before ${lastAt}.` : ''} Your stars are saved for tomorrow! ⭐</p>
+          <div className="km-tv-closed">🌙 No more shows today.{offAt && ` The TV goes off at ${offAt}.`}</div>
+          <p className="km-hint">{lastAt ? `Shows have to start before ${lastAt}.` : ''} Your stars are saved for tomorrow! ⭐</p>
         </>
       ) : (<>
-      {lastAt && <p className="km-tv-deadline">⏰ Screen time has to start before {lastAt}{offAt && ` (screens off at ${offAt})`}.</p>}
+      {lastAt && <p className="km-tv-deadline">⏰ Shows have to start before {lastAt}{offAt && ` (TV off at ${offAt})`}.</p>}
       <p className="km-tv-first">{left.length ? '1️⃣ First, finish your chores:' : `1️⃣ Chores so far: all done! ✓`}</p>
       {left.length > 0 && (
         <ul className="km-tv-list">
@@ -262,7 +262,7 @@ function TvSheet({ state, update, kid, today, checked, available, muted, onClose
       )}
 
       <div className={`km-tv-step ${st.choresDone ? '' : 'later'}`}>
-        <p className="km-tv-first">2️⃣ Tidy up for <span className="km-free">FREE</span> screen time:</p>
+        <p className="km-tv-first">2️⃣ Tidy up to watch a show for <span className="km-free">FREE</span>:</p>
         <ul className="km-tv-list">
           {st.extras.map(({ item, done }) => (
             <li key={item} className={done ? 'done' : ''}>
@@ -281,11 +281,11 @@ function TvSheet({ state, update, kid, today, checked, available, muted, onClose
       {!st.choresDone ? (
         <p className="km-hint">🔒 Stars can't skip chores. Finish them first!</p>
       ) : st.free ? (
-        <div className="km-tv-free">🎉 Screen time is free{offAt ? ` until ${offAt}` : ''}! Go tell a grown-up.</div>
+        <div className="km-tv-free">🎉 You can watch a show for free{offAt ? ` until ${offAt}` : ''}! Go tell a grown-up.</div>
       ) : usesStars ? (
         <div className="km-tv-buy">
           <p className="km-tv-or">Don't want to tidy up? Use your stars:</p>
-          {blocks.length === 0 && <p className="km-hint">Not enough time before screens go off. Tidying up is free!</p>}
+          {blocks.length === 0 && <p className="km-hint">Not enough time for a show before the TV goes off. Tidying up is free!</p>}
           {blocks.map((n) => {
             const cost = price.stars * n;
             return (
