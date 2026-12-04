@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { newId } from '../store.js';
-import { toKey } from '../dates.js';
-import { choreStart, familyProgress, kidStyle, screenExtras, starBalance, tvPrice } from '../kids.js';
+import { addDays, todayKey, toKey } from '../dates.js';
+import { activePauses, choreStart, familyProgress, fmtPauseUntil, kidStyle, screenExtras, starBalance, tvPrice } from '../kids.js';
 
 // A number box that can be cleared while typing. The number is saved when you leave the box (or press Enter);
 // if it's left empty or below `min`, it goes back to what it was (or, with `emptyValue`, empty means that).
@@ -22,6 +22,38 @@ function NumberField({ value, min = 0, emptyValue, onCommit, ...props }) {
   );
 }
 
+const PAUSE_FOR = [['0', 'Today'], ['2', '3 days'], ['6', '1 week'], ['manual', 'Until I turn it back on']];
+
+// Pause one reward for everyone or one kid: it stays in the shop, greyed out, so they know it's coming back.
+function RewardPause({ reward, kids, update, onDone }) {
+  const [who, setWho] = useState('all');
+  const [len, setLen] = useState('0');
+  const pause = () => {
+    const today = todayKey();
+    const until = len === 'manual' ? 'manual' : toKey(addDays(new Date(), Number(len)));
+    update('rewards', (rs) => rs.map((r) => {
+      if (r.id !== reward.id) return r;
+      const kept = Object.fromEntries(Object.entries(r.paused || {}).filter(([, u]) => u === 'manual' || u >= today));
+      return { ...r, paused: { ...kept, [who]: until } };
+    }));
+    onDone();
+  };
+  return (
+    <li className="reward-pause-form">
+      <span className="muted">Pause for</span>
+      <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Pause for who">
+        <option value="all">Everyone</option>
+        {kids.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+      </select>
+      <select value={len} onChange={(e) => setLen(e.target.value)} aria-label="Pause how long">
+        {PAUSE_FOR.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+      <button className="btn primary" type="button" onClick={pause}>Pause</button>
+      <button className="btn" type="button" onClick={onDone}>Cancel</button>
+    </li>
+  );
+}
+
 // The grown-up side of stars: approve reward requests, keep the shop fresh, give bonus stars, set the family goal.
 export default function KidRewards({ state, update }) {
   const { kids } = state;
@@ -34,6 +66,12 @@ export default function KidRewards({ state, update }) {
   const [emoji, setEmoji] = useState('🎁');
   const [name, setName] = useState('');
   const [cost, setCost] = useState('10');
+  const [pausing, setPausing] = useState(null); // reward id with the pause form open
+  const resume = (id, who) => update('rewards', (rs) => rs.map((r) => {
+    if (r.id !== id) return r;
+    const { [who]: _, ...rest } = r.paused || {};
+    return { ...r, paused: rest };
+  }));
   const starKids = kids.filter((k) => kidStyle(k) === 'stars');
 
   const decide = (id, status) => update('starLedger', (ls) => (status ? ls.map((l) => (l.id === id ? { ...l, status, decidedAt: Date.now() } : l)) : ls.filter((l) => l.id !== id)));
@@ -89,17 +127,28 @@ export default function KidRewards({ state, update }) {
 
       <div>
         <h3>Reward shop</h3>
-        <p className="hint">Small rewards they can get the same day matter most. Swap them out every few weeks to keep it fresh.</p>
+        <p className="hint">Small rewards they can get the same day matter most. Swap them out every few weeks to keep it fresh. ⏸ pauses one for a while without deleting it.</p>
         <ul className="reward-list">
           {[...rewards].sort((a, b) => a.cost - b.cost).map((r) => (
-            <li key={r.id}>
+            <Fragment key={r.id}>
+            <li className={activePauses(r).length ? 'reward-paused' : ''}>
               <input className="plain reward-emoji" value={r.emoji} onChange={(e) => patchReward(r.id, { emoji: e.target.value })} aria-label="Reward emoji" />
               <input className="plain grow" value={r.name} onChange={(e) => patchReward(r.id, { name: e.target.value })} aria-label="Reward name" />
               <span className="muted">⭐</span>
               <NumberField className="plain reward-cost" value={r.cost} min={1} onCommit={(n) => patchReward(r.id, { cost: n })} aria-label={`Stars for ${r.name}`} />
+              <button className="icon-btn subtle" aria-label={`Pause ${r.name}`} title="Pause this reward for a while"
+                onClick={() => setPausing(pausing === r.id ? null : r.id)}>⏸</button>
               <button className="icon-btn subtle" aria-label={`Remove ${r.name}`} title="Remove"
                 onClick={() => update('rewards', (rs) => rs.filter((x) => x.id !== r.id))}>×</button>
             </li>
+            {activePauses(r).map(([who, until]) => (
+              <li key={who} className="reward-pause-note">
+                <span>⏸ Paused for {who === 'all' ? 'everyone' : kidName(who)} {fmtPauseUntil(until)}</span>
+                <button className="link-btn" type="button" onClick={() => resume(r.id, who)}>Turn back on</button>
+              </li>
+            ))}
+            {pausing === r.id && <RewardPause reward={r} kids={kids} update={update} onDone={() => setPausing(null)} />}
+            </Fragment>
           ))}
         </ul>
         <form className="add-reward" onSubmit={addReward}>

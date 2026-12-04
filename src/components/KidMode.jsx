@@ -8,7 +8,7 @@ import { ChorePic } from './ChorePicture.jsx';
 import RewardGame from './KidGames.jsx';
 import {
   AVATARS, SECTIONS, THEMES, checkKey, deadlineToday, fmtDeadline, checkedSet, choresDue, currentSection, doneDays, familyProgress, kidStyle, nextUnlock,
-  earnsBySection, fmtMinutes, gameLevel, requestReward, requestTv, screenStatus, screenWindow, setScreenExtra, tvPrice, tvToday, setChoreDone, splitPicture, starBalance, starsFor, stepsDone, stickerFor, streakInfo, unlocked, weekChart,
+  earnsBySection, fmtMinutes, fmtPauseUntil, gameLevel, requestReward, rewardPause, requestTv, screenStatus, screenWindow, setScreenExtra, tvPrice, tvToday, setChoreDone, splitPicture, starBalance, starsFor, stepsDone, stickerFor, streakInfo, unlocked, weekChart,
 } from '../kids.js';
 
 const WEEK_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -175,15 +175,18 @@ function Shop({ state, update, kid, available, onClose, muted }) {
       )}
       {rewards.length === 0 ? <p className="km-hint">Ask a grown-up to add some rewards!</p> : (
         <div className="km-rewards">
-          {[...rewards].sort((a, b) => a.cost - b.cost).map((r) => {
-            const can = available >= r.cost;
+          {[...rewards].sort((a, b) => !!rewardPause(a, kid.id) - !!rewardPause(b, kid.id) || a.cost - b.cost).map((r) => {
+            const pause = rewardPause(r, kid.id);
+            const can = !pause && available >= r.cost;
             const goal = kid.goalRewardId === r.id;
             return (
-              <div key={r.id} className={`km-reward ${can ? 'can' : ''} ${goal ? 'goal' : ''}`}>
+              <div key={r.id} className={`km-reward ${can ? 'can' : ''} ${goal ? 'goal' : ''} ${pause ? 'paused' : ''}`}>
                 <span className="km-reward-emoji">{r.emoji}</span>
                 <span className="km-reward-name">{r.name}</span>
                 <span className="km-reward-cost">⭐ {r.cost}</span>
-                {can ? (
+                {pause ? (
+                  <span className="km-reward-paused">⏸ Paused {fmtPauseUntil(pause.until)}</span>
+                ) : can ? (
                   <button type="button" className="km-btn" onClick={() => { requestReward(update, kid.id, r); play('coin', muted); confetti({ pieces: 24 }); }}>I want this!</button>
                 ) : (
                   <button type="button" className="km-btn ghost" onClick={() => patchKid({ goalRewardId: goal ? null : r.id })}>{goal ? '🎯 My goal' : 'Make it my goal'}</button>
@@ -303,12 +306,13 @@ function TvSheet({ state, update, kid, today, checked, available, muted, onClose
 function GoalBar({ state, kid, available, onShop }) {
   const reward = (state.rewards || []).find((r) => r.id === kid.goalRewardId);
   if (!reward) return <button type="button" className="km-goal empty" onClick={onShop}>🎯 Pick a reward to work toward</button>;
-  const can = available >= reward.cost;
+  const pause = rewardPause(reward, kid.id);
+  const can = !pause && available >= reward.cost;
   return (
     <button type="button" className={`km-goal ${can ? 'can' : ''}`} onClick={onShop}>
       <span className="km-goal-emoji">{reward.emoji}</span>
       <span className="km-goal-text">
-        <span>{can ? <><strong>You can get {reward.name}!</strong> Tap to pick it.</> : <>Working toward <strong>{reward.name}</strong>: {reward.cost - available} more ⭐</>}</span>
+        <span>{pause ? <><strong>{reward.name}</strong> is paused {fmtPauseUntil(pause.until)}. Keep saving your stars!</> : can ? <><strong>You can get {reward.name}!</strong> Tap to pick it.</> : <>Working toward <strong>{reward.name}</strong>: {reward.cost - available} more ⭐</>}</span>
         <span className="km-bar"><span style={{ width: `${Math.min(1, available / reward.cost) * 100}%` }} /></span>
       </span>
     </button>

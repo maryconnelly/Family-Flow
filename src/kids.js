@@ -168,6 +168,32 @@ export function requestTv(state, update, kidId, dateKey, blocks) {
   update('starLedger', (ls) => [...(ls || []), { id: newId(), kidId, type: 'redeem', status: 'pending', tv: true, minutes: m, date: dateKey, amount: stars * blocks, label: `📺 ${fmtMinutes(m)} of screen time`, at: Date.now() }]);
 }
 
+// A grown-up can pause a reward for everyone or for one kid: `reward.paused` is { all | <kidId>: until }, where
+// until is a "YYYY-MM-DD" key (paused through the end of that day) or 'manual' (until a grown-up turns it back on).
+// Returns the pause that applies to this kid now ({ who, until }, until = null for manual), or null.
+export function rewardPause(reward, kidId, today = todayKey()) {
+  const p = reward.paused || {};
+  for (const who of ['all', kidId]) {
+    const until = who && p[who];
+    if (until === 'manual') return { who, until: null };
+    if (until && until >= today) return { who, until };
+  }
+  return null;
+}
+
+// Every pause still in effect today, for the grown-up list ([who, until] pairs).
+export const activePauses = (reward, today = todayKey()) =>
+  Object.entries(reward.paused || {}).filter(([, u]) => u === 'manual' || u >= today);
+
+// "for today", "until Saturday", "until Dec 12" (the day it comes back), or "until a grown-up turns it back on".
+export function fmtPauseUntil(until, today = todayKey()) {
+  if (!until || until === 'manual') return 'until a grown-up turns it back on';
+  if (until === today) return 'for today';
+  const d = addDays(fromKey(until), 1);
+  const days = Math.round((d - fromKey(today)) / 86400000);
+  return `until ${days < 7 ? d.toLocaleDateString(undefined, { weekday: 'long' }) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+}
+
 export function requestReward(update, kidId, reward) {
   update('starLedger', (ls) => [...(ls || []), { id: newId(), kidId, type: 'redeem', status: 'pending', amount: reward.cost, rewardId: reward.id, label: `${reward.emoji} ${reward.name}`, at: Date.now() }]);
 }
